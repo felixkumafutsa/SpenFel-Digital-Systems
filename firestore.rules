@@ -136,6 +136,86 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    function isValidLeadStatus(status) {
+      return status in ['New', 'Contacted', 'Discussion', 'Proposal Submitted', 'Negotiation', 'Won', 'Lost'];
+    }
+
+    function isValidLeadPriority(priority) {
+      return priority in ['Low', 'Medium', 'High'];
+    }
+
+    function isValidLeadSource(source) {
+      return source in ['', 'Website', 'Referral', 'Direct Contact', 'Social Media', 'Existing Client', 'Other'];
+    }
+
+    function isValidCrmLead(data) {
+      return data.keys().hasAll([
+          'organisationName', 'industry', 'website', 'contactPerson', 'contactPosition',
+          'email', 'phone', 'whatsapp', 'productService', 'opportunityDescription',
+          'estimatedValue', 'currency', 'leadSource', 'status', 'priority',
+          'nextAction', 'nextFollowUpDate', 'generalNotes', 'lossReason',
+          'archived', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && data.organisationName is string && data.organisationName.size() > 0 && data.organisationName.size() <= 160
+        && data.industry is string && data.industry.size() <= 120
+        && data.website is string && data.website.size() <= 200
+        && data.contactPerson is string && data.contactPerson.size() <= 120
+        && data.contactPosition is string && data.contactPosition.size() <= 120
+        && data.email is string && data.email.size() <= 254
+        && (data.email == '' || data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'))
+        && data.phone is string && data.phone.size() <= 40
+        && data.whatsapp is string && data.whatsapp.size() <= 40
+        && data.productService is string && data.productService.size() <= 160
+        && data.opportunityDescription is string && data.opportunityDescription.size() <= 2000
+        && (data.estimatedValue == null || (data.estimatedValue is number && data.estimatedValue >= 0))
+        && data.currency is string && data.currency.size() > 0 && data.currency.size() <= 8
+        && isValidLeadSource(data.leadSource)
+        && isValidLeadStatus(data.status)
+        && isValidLeadPriority(data.priority)
+        && data.nextAction is string && data.nextAction.size() <= 240
+        && data.nextFollowUpDate is string && data.nextFollowUpDate.size() <= 10
+        && (data.nextFollowUpDate == '' || data.nextFollowUpDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))
+        && data.generalNotes is string && data.generalNotes.size() <= 4000
+        && data.lossReason is string && data.lossReason.size() <= 240
+        && data.archived is bool
+        && (data.createdBy == null || data.createdBy is string)
+        && (data.updatedBy == null || data.updatedBy is string);
+    }
+
+    function isValidCrmActivity(data) {
+      return data.keys().hasAll(['leadId', 'activityType', 'subject', 'description', 'activityDate', 'createdAt', 'createdBy'])
+        && data.keys().hasOnly(['leadId', 'activityType', 'subject', 'description', 'activityDate', 'createdAt', 'createdBy'])
+        && data.leadId is string && data.leadId.size() > 0 && data.leadId.size() <= 128
+        && data.activityType in ['Call', 'WhatsApp', 'Email', 'Meeting', 'Note', 'Follow-up', 'Proposal']
+        && data.subject is string && data.subject.size() > 0 && data.subject.size() <= 160
+        && data.description is string && data.description.size() <= 4000
+        && data.activityDate is string && data.activityDate.size() > 0 && data.activityDate.size() <= 40
+        && (data.createdBy == null || data.createdBy is string);
+    }
+
+    match /crmLeads/{leadId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidCrmLead(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.archived == false;
+      allow update: if isAdmin()
+        && isValidCrmLead(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /crmActivities/{activityId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidCrmActivity(request.resource.data)
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

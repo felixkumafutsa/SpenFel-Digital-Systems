@@ -24,6 +24,7 @@ import {
   ArrowUpRight,
   AlertCircle,
   Briefcase,
+  Building2,
   Check,
   ChevronDown,
   ClipboardList,
@@ -46,12 +47,14 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import CrmPage from './crm/CrmPage';
 import { auth, db, firebaseConfigured, storage } from '../firebase';
 import { defaultProjects, defaultServices, defaultTrainingPrograms } from '../data/siteContent';
 import './admin.css';
 
 const navigation = [
   { id: 'overview', label: 'Overview', path: '/admin', icon: LayoutDashboard },
+  { id: 'crm', label: 'CRM', path: '/admin/crm', icon: Building2 },
   { id: 'messages', label: 'Messages', path: '/admin/messages', icon: MessageSquare },
   { id: 'newsletter', label: 'Newsletter', path: '/admin/newsletter', icon: Mail },
   { id: 'training-programs', label: 'Training', path: '/admin/training', icon: GraduationCap },
@@ -262,7 +265,10 @@ function AdminApp() {
 function AdminWorkspace({ user, onSignOut, mobileNavOpen, setMobileNavOpen }) {
   const location = useLocation();
   const navigate = useNavigate();
-  const activeSection = navigation.find((item) => item.path === location.pathname)?.id || 'overview';
+  const activeSection = navigation.find((item) => {
+    if (item.path === '/admin') return location.pathname === '/admin';
+    return location.pathname === item.path || location.pathname.startsWith(`${item.path}/`);
+  })?.id || 'overview';
   const section = navigation.find((item) => item.id === activeSection);
 
   useEffect(() => {
@@ -316,6 +322,7 @@ function AdminWorkspace({ user, onSignOut, mobileNavOpen, setMobileNavOpen }) {
         </header>
         <div className="admin-content">
           {activeSection === 'overview' && <Overview />}
+          {activeSection === 'crm' && <CrmPage />}
           {activeSection === 'messages' && <MessagesPage />}
           {activeSection === 'newsletter' && <NewsletterPage />}
           {activeSection === 'training-programs' && <TrainingProgramsPage />}
