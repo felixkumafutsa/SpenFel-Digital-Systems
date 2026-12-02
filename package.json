@@ -9,7 +9,8 @@
     "build": "vite build",
     "preview": "vite preview",
     "emulators": "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH npx --yes firebase-tools emulators:start --only auth,firestore,storage",
-    "dev:emulator": "VITE_FIREBASE_USE_EMULATORS=true vite"
+    "dev:emulator": "VITE_FIREBASE_USE_EMULATORS=true vite",
+    "seed:courses": "node scripts/seedCourses.js"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",

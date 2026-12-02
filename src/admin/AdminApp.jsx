@@ -23,6 +23,7 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   AlertCircle,
+  BookOpen,
   Briefcase,
   Building2,
   Check,
@@ -57,8 +58,8 @@ const navigation = [
   { id: 'crm', label: 'CRM', path: '/admin/crm', icon: Building2 },
   { id: 'messages', label: 'Messages', path: '/admin/messages', icon: MessageSquare },
   { id: 'newsletter', label: 'Newsletter', path: '/admin/newsletter', icon: Mail },
-  { id: 'training-programs', label: 'Training', path: '/admin/training', icon: GraduationCap },
-  { id: 'training-requests', label: 'Training requests', path: '/admin/training-requests', icon: ClipboardList },
+  { id: 'training-programs', label: 'Course Catalogue & Cohorts', path: '/admin/training', icon: GraduationCap },
+  { id: 'training-requests', label: 'Course Enquiries', path: '/admin/training-requests', icon: ClipboardList },
   { id: 'projects', label: 'Projects', path: '/admin/projects', icon: Briefcase },
   { id: 'services', label: 'Services', path: '/admin/services', icon: Wrench },
 ];
@@ -952,10 +953,10 @@ function TrainingProgramsPage() {
   return (
     <>
       <PageHeading
-        eyebrow="PUBLIC CONTENT"
-        title="Training announcements"
-        description="Create programmes with cover images, publish announcements, and manage visibility on the public training catalogue."
-        action={<button className="admin-button admin-button--primary" type="button" onClick={() => openEditor()}><Plus size={17} />Add programme</button>}
+        eyebrow="SPENFEL DIGITAL SKILLS LAB"
+        title="Course Catalogue & Cohorts"
+        description="Manage the digital skills course catalogue and published cohort announcements on the website."
+        action={<button className="admin-button admin-button--primary" type="button" onClick={() => openEditor()}><Plus size={17} />Add course / cohort</button>}
       />
       {notice.message && <div className={`admin-alert ${notice.type === 'error' ? 'admin-alert--error' : 'admin-alert--success'}`} role={notice.type === 'error' ? 'alert' : 'status'}>{notice.type === 'error' ? <AlertCircle size={18} /> : <Check size={18} />}{notice.message}</div>}
       <section className="admin-panel admin-manager" aria-label="Training announcements">
