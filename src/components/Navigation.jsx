@@ -7,7 +7,7 @@ import Logo from './Logo';
 const navLinks = [
   { name: 'Home', href: '#hero' },
   { name: 'About', href: '#about' },
-  { name: 'Digital Solutions', href: '#services' },
+  { name: 'Digital Solutions', href: '#projects' },
   { name: 'STEM & Robotics', href: '/stem-robotics-education', isNew: true },
   { name: 'Skills Lab', href: '/training' },
   { name: 'Contact', href: '#contact' },

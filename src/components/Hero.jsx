@@ -28,7 +28,7 @@ const Hero = ({ onGetStarted }) => {
             SpenFel Digital Systems builds intelligent software and connected systems for enterprises and institutions, while empowering Africa&apos;s youth with hands-on STEM, coding, robotics and AI education.
           </p>
           <div className="sds-hero__actions">
-            <a className="sds-button sds-button--green" href="#services">
+            <a className="sds-button sds-button--green" href="#projects">
               Explore Our Digital Solutions <ArrowDownRight size={17} aria-hidden="true" />
             </a>
             <a className="sds-button sds-button--outline" href="/stem-robotics-education">

@@ -23,7 +23,7 @@ const Footer = () => {
           <a href="/stem-robotics-education">STEM &amp; Robotics Academy</a>
           <a href="/training">Digital Skills Lab</a>
           <a href="/stem-robotics-education#partnership-enquiry">Institutional Partnerships</a>
-          <a href={sectionHref('services')}>Digital Solutions</a>
+          <a href={sectionHref('projects')}>Digital Solutions</a>
           <a href={sectionHref('about')}>About SDS</a>
         </div>
         <div className="sds-footer__column">

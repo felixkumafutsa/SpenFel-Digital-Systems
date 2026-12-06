@@ -1,6 +1,5 @@
 import React from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowUpRight, Compass, Eye, Layers3, Target, Workflow } from 'lucide-react';
+import { Compass, Eye, Layers3, Target, Workflow } from 'lucide-react';
 import useCardReveal from './useCardReveal';
 
 const statements = [
@@ -61,19 +60,6 @@ const About = () => {
             </li>
           ))}
         </ol>
-      </div>
-      <div className="sds-team">
-        <p className="sds-eyebrow sds-eyebrow--dark">Our team</p>
-        <article className="sds-team-card" data-card-reveal>
-          <div className="sds-team-card__monogram" aria-hidden="true">FK</div>
-          <div className="sds-team-card__details">
-            <h3>Felix Kumafutsa</h3>
-            <p>Full Stack Software Developer | IoT Specialist | AI Engineer</p>
-          </div>
-          <Link className="sds-team-card__link" to="/portfolio/">
-            View Felix&apos;s portfolio <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
-        </article>
       </div>
     </div>
   </section>

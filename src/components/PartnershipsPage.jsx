@@ -122,7 +122,7 @@ const engagementAreas = [
     title: 'Digital Solutions & Custom Software',
     badge: 'Engineering Services',
     lead: 'Bespoke web and mobile applications, school management SaaS platforms, automated workflow systems, and secure database architecture.',
-    link: '/#services',
+    link: '/#projects',
     linkText: 'Explore Digital Solutions',
   },
 ];
