@@ -113,27 +113,185 @@ export function endOfDay(date = new Date()) {
   return d;
 }
 
-export function isOverdue(dateValue) {
+export function isOverdue(dateValue, referenceDate = new Date()) {
   const input = toDateInputValue(dateValue);
   if (!input) return false;
-  const today = toDateInputValue(new Date());
+  const today = toDateInputValue(referenceDate);
   return input < today;
 }
 
-export function isDueToday(dateValue) {
+export function isDueToday(dateValue, referenceDate = new Date()) {
   const input = toDateInputValue(dateValue);
   if (!input) return false;
-  return input === toDateInputValue(new Date());
+  return input === toDateInputValue(referenceDate);
 }
 
-export function isUpcoming(dateValue, days = 7) {
+export function isUpcoming(dateValue, days = 7, referenceDate = new Date()) {
   const input = toDateInputValue(dateValue);
   if (!input) return false;
-  const today = startOfDay();
+  const today = startOfDay(referenceDate);
   const target = startOfDay(new Date(`${input}T00:00:00`));
   const limit = startOfDay(new Date(today));
   limit.setDate(limit.getDate() + days);
   return target > today && target <= limit;
+}
+
+export function categorizeFollowUp(dateValue, { horizonDays = 14, referenceDate = new Date() } = {}) {
+  const input = toDateInputValue(dateValue);
+  if (!input) return 'none';
+  if (isOverdue(input, referenceDate)) return 'overdue';
+  if (isDueToday(input, referenceDate)) return 'today';
+  if (isUpcoming(input, horizonDays, referenceDate)) return 'upcoming';
+  return 'later';
+}
+
+export function addDaysToDateInput(dateValue, days) {
+  const input = toDateInputValue(dateValue);
+  if (!input) return '';
+  const date = new Date(`${input}T00:00:00`);
+  if (Number.isNaN(date.getTime())) return '';
+  date.setDate(date.getDate() + days);
+  return toDateInputValue(date);
+}
+
+export function phoneLookupKey(value) {
+  return normalizePhone(value).replace(/[^\d]/g, '');
+}
+
+/**
+ * Tokens used for server-side prefix search. We store prefixes per word so
+ * typing "acm" finds "Acme Corporation" without loading the collection.
+ */
+export function buildSearchTokens(values = {}) {
+  const tokens = new Set();
+  const addWord = (raw) => {
+    const text = normalizeText(raw).toLowerCase();
+    if (!text) return;
+    for (const word of text.split(/[^a-z0-9@.+]+/i)) {
+      if (word.length < 2) continue;
+      const max = Math.min(word.length, 24);
+      for (let i = 2; i <= max; i += 1) tokens.add(word.slice(0, i));
+    }
+  };
+
+  addWord(values.organisationName);
+  addWord(values.contactPerson);
+  addWord(values.productService);
+  addWord(values.email);
+  addWord(values.phone);
+  addWord(values.whatsapp);
+
+  const email = normalizeEmail(values.email);
+  if (email) tokens.add(email);
+  for (const phone of [values.phone, values.whatsapp]) {
+    const key = phoneLookupKey(phone);
+    if (key) tokens.add(key);
+  }
+
+  return Array.from(tokens).slice(0, 160);
+}
+
+export function buildSearchQueryTokens(term) {
+  const text = normalizeText(term).toLowerCase();
+  if (!text) return [];
+  const words = text.split(/[^a-z0-9@.+]+/i).filter((word) => word.length >= 2);
+  return Array.from(new Set(words)).slice(0, 10);
+}
+
+const DEDUPE_KEY_LIMIT = 8;
+
+/** Stable keys used to detect duplicates without scanning the whole register. */
+export function collectDedupeKeys(record = {}) {
+  const keys = new Set();
+  const name = normalizeText(record.organisationName).toLowerCase().replace(/\s+/g, ' ');
+  if (name) keys.add(`name:${name}`);
+
+  const email = normalizeEmail(record.email);
+  if (email) keys.add(`email:${email}`);
+
+  for (const phone of [record.phone, record.whatsapp]) {
+    const key = phoneLookupKey(phone);
+    if (key) keys.add(`phone:${key}`);
+  }
+
+  return Array.from(keys).slice(0, DEDUPE_KEY_LIMIT);
+}
+
+/**
+ * Archive metadata is additive; restoring clears it while retaining history.
+ * `archivedAt` is supplied by the service (server timestamp) so this stays pure.
+ */
+export function buildArchiveUpdate({ archived, userId = null, archivedAt = null }) {
+  return {
+    archived: Boolean(archived),
+    archivedAt: archived ? archivedAt : null,
+    archivedBy: archived ? userId : null,
+    updatedBy: userId,
+  };
+}
+
+export function dateInRange(value, from, to) {
+  if (!from && !to) return true;
+  const date = value?.toDate ? value.toDate() : (value ? new Date(value) : null);
+  if (!date || Number.isNaN(date.getTime())) return false;
+  if (from && date < new Date(`${from}T00:00:00`)) return false;
+  if (to && date > new Date(`${to}T23:59:59.999`)) return false;
+  return true;
+}
+
+export function followUpInRange(value, from, to) {
+  if (!from && !to) return true;
+  const input = toDateInputValue(value);
+  if (!input) return false;
+  if (from && input < from) return false;
+  if (to && input > to) return false;
+  return true;
+}
+
+export function matchesLeadSearch(lead, term) {
+  const needle = normalizeText(term).toLowerCase();
+  if (!needle) return true;
+  return [lead.organisationName, lead.contactPerson, lead.email, lead.phone, lead.whatsapp, lead.productService]
+    .map((value) => String(value || '').toLowerCase())
+    .some((value) => value.includes(needle));
+}
+
+export function matchesLeadFilters(lead, filters = {}) {
+  if (filters.archived === 'active' && lead.archived) return false;
+  if (filters.archived === 'archived' && !lead.archived) return false;
+  if (filters.status && lead.status !== filters.status) return false;
+  if (filters.product) {
+    const needle = normalizeText(filters.product).toLowerCase();
+    if (!needle || !String(lead.productService || '').toLowerCase().includes(needle)) return false;
+  }
+  if (filters.source && lead.leadSource !== filters.source) return false;
+  if (filters.priority && lead.priority !== filters.priority) return false;
+  if (!dateInRange(lead.createdAt, filters.createdFrom, filters.createdTo)) return false;
+  if (!followUpInRange(lead.nextFollowUpDate, filters.followUpFrom, filters.followUpTo)) return false;
+  return true;
+}
+
+export function sortLeads(leads, sort = 'updated-desc') {
+  return [...leads].sort((a, b) => {
+    switch (sort) {
+      case 'org-asc': return String(a.organisationName || '').localeCompare(String(b.organisationName || ''));
+      case 'org-desc': return String(b.organisationName || '').localeCompare(String(a.organisationName || ''));
+      case 'created-desc': return (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0);
+      case 'created-asc': return (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0);
+      case 'followup-asc': return String(a.nextFollowUpDate || '9999-99-99').localeCompare(String(b.nextFollowUpDate || '9999-99-99'));
+      case 'followup-desc': return String(b.nextFollowUpDate || '').localeCompare(String(a.nextFollowUpDate || ''));
+      case 'updated-asc': return (a.updatedAt?.toMillis?.() || 0) - (b.updatedAt?.toMillis?.() || 0);
+      case 'updated-desc':
+      default: return (b.updatedAt?.toMillis?.() || 0) - (a.updatedAt?.toMillis?.() || 0);
+    }
+  });
+}
+
+export function filterAndSortLeads(leads, filters = {}, search = '', sort = 'updated-desc') {
+  return sortLeads(
+    leads.filter((lead) => matchesLeadFilters(lead, filters) && matchesLeadSearch(lead, search)),
+    sort,
+  );
 }
 
 export function formatCurrency(amount, currency = DEFAULT_CURRENCY) {
@@ -200,7 +358,7 @@ export function sanitizeLead(values, userId) {
   const leadSource = normalizeText(values.leadSource);
   const estimatedRaw = normalizeText(values.estimatedValue);
   const estimatedValue = estimatedRaw === '' ? null : Number(estimatedRaw);
-  return {
+  const sanitized = {
     organisationName: normalizeText(values.organisationName),
     industry: normalizeText(values.industry),
     website: normalizeWebsite(values.website),
@@ -223,6 +381,11 @@ export function sanitizeLead(values, userId) {
     archived: Boolean(values.archived),
     updatedBy: userId || null,
   };
+  return {
+    ...sanitized,
+    searchTokens: buildSearchTokens(sanitized),
+    dedupeKeys: collectDedupeKeys(sanitized),
+  };
 }
 
 export function leadToFormValues(lead = {}) {
@@ -239,23 +402,25 @@ export function leadToFormValues(lead = {}) {
 }
 
 export function findPotentialDuplicates(candidate, leads, { ignoreId } = {}) {
-  const name = normalizeText(candidate.organisationName).toLowerCase();
-  const email = normalizeEmail(candidate.email);
-  const phone = normalizePhone(candidate.phone);
-  const whatsapp = normalizePhone(candidate.whatsapp);
+  const candidateKeys = new Set(collectDedupeKeys(candidate));
+  if (candidateKeys.size === 0) return [];
   return leads.filter((lead) => {
     if (ignoreId && lead.id === ignoreId) return false;
     if (lead.archived) return false;
-    const leadName = normalizeText(lead.organisationName).toLowerCase();
-    const leadEmail = normalizeEmail(lead.email);
-    const leadPhone = normalizePhone(lead.phone);
-    const leadWhatsapp = normalizePhone(lead.whatsapp);
-    const nameMatch = name && leadName && name === leadName;
-    const emailMatch = email && leadEmail && email === leadEmail;
-    const phoneMatch = phone && [leadPhone, leadWhatsapp].includes(phone);
-    const whatsappMatch = whatsapp && [leadPhone, leadWhatsapp].includes(whatsapp);
-    return nameMatch || emailMatch || phoneMatch || whatsappMatch;
+    return collectDedupeKeys(lead).some((key) => candidateKeys.has(key));
   });
+}
+
+export function flattenDuplicateMatches(matches, ignoreId = null) {
+  const unique = new Map();
+  if (!matches) return [];
+  for (const list of matches.values()) {
+    for (const item of list) {
+      if (!item?.id || item.id === ignoreId || unique.has(item.id)) continue;
+      unique.set(item.id, item);
+    }
+  }
+  return Array.from(unique.values());
 }
 
 export function csvEscape(value) {

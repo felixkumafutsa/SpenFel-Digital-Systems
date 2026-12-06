@@ -3,6 +3,7 @@ import { AlertCircle, Check, Loader2, X } from 'lucide-react';
 import { auth } from '../../firebase';
 import { createActivity } from './crmService';
 import { ACTIVITY_TYPES } from './crmConstants';
+import { useCrmDialog } from './CrmUi';
 
 function todayDate() {
   const d = new Date();
@@ -26,6 +27,7 @@ export default function ActivityForm({ leadId, onClose, onSaved }) {
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const dialogRef = useCrmDialog({ onClose, disabled: saving });
 
   const setField = (name, value) => setValues((current) => ({ ...current, [name]: value }));
 
@@ -55,7 +57,7 @@ export default function ActivityForm({ leadId, onClose, onSaved }) {
 
   return (
     <div className="admin-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
-      <section className="admin-dialog crm-dialog" role="dialog" aria-modal="true" aria-labelledby="crm-activity-form-title">
+      <section ref={dialogRef} className="admin-dialog crm-dialog" role="dialog" aria-modal="true" aria-labelledby="crm-activity-form-title">
         <div className="admin-dialog__heading">
           <div><p className="admin-kicker">LEAD ACTIVITY</p><h2 id="crm-activity-form-title">Record activity</h2></div>
           <button type="button" className="admin-icon-button" aria-label="Close activity form" onClick={onClose} disabled={saving}><X size={19} /></button>
@@ -67,7 +69,7 @@ export default function ActivityForm({ leadId, onClose, onSaved }) {
             <label className="admin-field"><span>Date</span><input type="date" value={values.activityDate} onChange={(e) => setField('activityDate', e.target.value)} required /></label>
           </div>
           <label className="admin-field"><span>Time</span><input type="time" value={values.activityTime} onChange={(e) => setField('activityTime', e.target.value)} /></label>
-          <label className="admin-field"><span>Subject <i>*</i></span><input value={values.subject} maxLength={160} onChange={(e) => setField('subject', e.target.value)} required /></label>
+          <label className="admin-field"><span>Subject <i>*</i></span><input data-dialog-autofocus value={values.subject} maxLength={160} onChange={(e) => setField('subject', e.target.value)} required /></label>
           <label className="admin-field"><span>Description</span><textarea rows={4} maxLength={4000} value={values.description} onChange={(e) => setField('description', e.target.value)} /></label>
           <div className="admin-dialog__actions">
             <button type="button" className="admin-button admin-button--quiet" onClick={onClose} disabled={saving}>Cancel</button>

@@ -31,6 +31,14 @@ export const ACTIVITY_TYPES = [
 
 export const DEFAULT_CURRENCY = 'MWK';
 
+export const FOLLOW_UP_HORIZON_DAYS = 14;
+
+export const LEADS_PAGE_SIZE = 12;
+
+export const BOARD_COLUMN_LIMIT = 25;
+
+export const FOLLOW_UP_BUCKET_LIMIT = 50;
+
 export const LEAD_STATUS_TONES = {
   New: 'slate',
   Contacted: 'blue',

@@ -1,15 +1,17 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { AlertCircle, Check, Loader2, X } from 'lucide-react';
 import { auth } from '../../firebase';
-import { createLead, updateLead } from './crmService';
+import { createLead, findDuplicateKeyMatches, updateLead } from './crmService';
 import { DEFAULT_CURRENCY, LEAD_PRIORITIES, LEAD_SOURCES, LEAD_STATUSES } from './crmConstants';
-import { EMPTY_LEAD, findPotentialDuplicates, leadToFormValues, validateLead } from './crmUtils';
+import { EMPTY_LEAD, flattenDuplicateMatches, leadToFormValues, validateLead } from './crmUtils';
+import { useCrmDialog } from './CrmUi';
 
-export default function LeadForm({ lead = null, existingLeads = [], onClose, onSaved }) {
+export default function LeadForm({ lead = null, onClose, onSaved }) {
   const isEdit = Boolean(lead?.id);
   const [values, setValues] = useState(() => leadToFormValues(lead || EMPTY_LEAD));
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
+  const [checkingDuplicates, setCheckingDuplicates] = useState(false);
   const [notice, setNotice] = useState('');
   const [duplicates, setDuplicates] = useState([]);
   const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
@@ -33,10 +35,6 @@ export default function LeadForm({ lead = null, existingLeads = [], onClose, onS
     }
   };
 
-  const duplicateCandidates = useMemo(() => {
-    return findPotentialDuplicates(values, existingLeads, { ignoreId: lead?.id });
-  }, [values, existingLeads, lead?.id]);
-
   const submit = async (event) => {
     event.preventDefault();
     const nextErrors = validateLead(values);
@@ -46,14 +44,27 @@ export default function LeadForm({ lead = null, existingLeads = [], onClose, onS
       return;
     }
 
-    if (!duplicateConfirmed && duplicateCandidates.length > 0) {
-      setDuplicates(duplicateCandidates);
-      setNotice('Potential duplicate leads were found. Review them below before saving.');
-      return;
+    setNotice('');
+    if (!duplicateConfirmed) {
+      setCheckingDuplicates(true);
+      try {
+        const keyMatches = await findDuplicateKeyMatches([values]);
+        const found = flattenDuplicateMatches(keyMatches, lead?.id);
+        if (found.length > 0) {
+          setDuplicates(found);
+          setNotice('Potential duplicate leads were found. Review them below before saving.');
+          return;
+        }
+      } catch (error) {
+        console.error('Failed to check for duplicates:', error);
+        setNotice('Could not check for duplicates. Please try again before saving.');
+        return;
+      } finally {
+        setCheckingDuplicates(false);
+      }
     }
 
     setSaving(true);
-    setNotice('');
     try {
       const userId = auth.currentUser?.uid || null;
       if (isEdit) {
@@ -72,15 +83,18 @@ export default function LeadForm({ lead = null, existingLeads = [], onClose, onS
     }
   };
 
+  const busy = saving || checkingDuplicates;
+  const dialogRef = useCrmDialog({ onClose, disabled: busy });
+
   return (
-    <div className="admin-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}>
-      <section className="admin-dialog admin-dialog--wide crm-dialog" role="dialog" aria-modal="true" aria-labelledby="crm-lead-form-title">
+    <div className="admin-dialog-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <section ref={dialogRef} className="admin-dialog admin-dialog--wide crm-dialog" role="dialog" aria-modal="true" aria-labelledby="crm-lead-form-title">
         <div className="admin-dialog__heading">
           <div>
             <p className="admin-kicker">{isEdit ? 'UPDATE LEAD' : 'NEW LEAD'}</p>
             <h2 id="crm-lead-form-title">{title}</h2>
           </div>
-          <button type="button" className="admin-icon-button" aria-label="Close lead form" onClick={onClose} disabled={saving}><X size={19} /></button>
+          <button type="button" className="admin-icon-button" aria-label="Close lead form" onClick={onClose} disabled={busy}><X size={19} /></button>
         </div>
 
         {notice && <div className={`admin-alert ${Object.keys(errors).length || duplicates.length ? 'admin-alert--error' : ''}`} role="alert"><AlertCircle size={17} />{notice}</div>}
@@ -107,7 +121,7 @@ export default function LeadForm({ lead = null, existingLeads = [], onClose, onS
         <form className="admin-editor-form crm-form" onSubmit={submit}>
           <div className="crm-form__section">
             <h3>Organisation details</h3>
-            <label className="admin-field"><span>Organisation name <i>*</i></span><input value={values.organisationName} maxLength={160} onChange={(e) => setField('organisationName', e.target.value)} required />{errors.organisationName && <small className="crm-field-error">{errors.organisationName}</small>}</label>
+            <label className="admin-field"><span>Organisation name <i>*</i></span><input data-dialog-autofocus value={values.organisationName} maxLength={160} onChange={(e) => setField('organisationName', e.target.value)} required />{errors.organisationName && <small className="crm-field-error">{errors.organisationName}</small>}</label>
             <div className="admin-field-row">
               <label className="admin-field"><span>Industry</span><input value={values.industry} maxLength={120} onChange={(e) => setField('industry', e.target.value)} /></label>
               <label className="admin-field"><span>Website</span><input value={values.website} maxLength={200} onChange={(e) => setField('website', e.target.value)} placeholder="https://" />{errors.website && <small className="crm-field-error">{errors.website}</small>}</label>
@@ -155,10 +169,10 @@ export default function LeadForm({ lead = null, existingLeads = [], onClose, onS
           </div>
 
           <div className="admin-dialog__actions">
-            <button type="button" className="admin-button admin-button--quiet" onClick={onClose} disabled={saving}>Cancel</button>
-            <button type="submit" className="admin-button admin-button--primary" disabled={saving}>
-              {saving ? <Loader2 className="admin-spin" size={16} /> : <Check size={16} />}
-              {saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create lead'}
+            <button type="button" className="admin-button admin-button--quiet" onClick={onClose} disabled={busy}>Cancel</button>
+            <button type="submit" className="admin-button admin-button--primary" disabled={busy}>
+              {busy ? <Loader2 className="admin-spin" size={16} /> : <Check size={16} />}
+              {checkingDuplicates ? 'Checking…' : saving ? 'Saving…' : isEdit ? 'Save changes' : 'Create lead'}
             </button>
           </div>
         </form>

@@ -6,17 +6,17 @@ import {
   ArchiveRestore,
   ArrowLeft,
   CalendarClock,
-  Check,
-  Loader2,
   Pencil,
   Plus,
 } from 'lucide-react';
 import { auth } from '../../firebase';
-import { archiveLead, setLeadStatus, subscribeLead, subscribeLeadActivities, subscribeLeads } from './crmService';
+import { archiveLead, setLeadStatus, subscribeLead, subscribeLeadActivities } from './crmService';
 import { LEAD_STATUSES } from './crmConstants';
 import { formatCurrency, formatDate, formatDateTime, isDueToday, isOverdue } from './crmUtils';
 import LeadForm from './LeadForm';
 import ActivityForm from './ActivityForm';
+import FollowUpQuickEdit from './FollowUpQuickEdit';
+import { CrmSkeleton, useCrmToast } from './CrmUi';
 
 function DetailItem({ label, value, children }) {
   return (
@@ -28,15 +28,15 @@ function DetailItem({ label, value, children }) {
 }
 
 export default function LeadDetailPage({ leadId: leadIdProp }) {
+  const notify = useCrmToast();
   const { leadId: routeLeadId } = useParams();
   const leadId = leadIdProp || routeLeadId;
   const navigate = useNavigate();
   const [leadState, setLeadState] = useState({ status: 'loading', lead: null, error: '' });
   const [activityState, setActivityState] = useState({ status: 'loading', activities: [], error: '' });
-  const [allLeads, setAllLeads] = useState([]);
   const [showEdit, setShowEdit] = useState(false);
   const [showActivity, setShowActivity] = useState(false);
-  const [notice, setNotice] = useState({ type: '', message: '' });
+  const [showFollowUp, setShowFollowUp] = useState(false);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -59,10 +59,6 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
     });
   }, [leadId]);
 
-  useEffect(() => {
-    return subscribeLeads({ includeArchived: true }, (leads) => setAllLeads(leads), () => setAllLeads([]));
-  }, []);
-
   const lead = leadState.lead;
 
   const changeStatus = async (status) => {
@@ -74,13 +70,12 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
       lossReason = input;
     }
     setBusy(true);
-    setNotice({ type: '', message: '' });
     try {
       await setLeadStatus(lead.id, status, auth.currentUser?.uid || null, { lossReason });
-      setNotice({ type: 'success', message: `Lead status updated to ${status}.` });
+      notify(`Lead status updated to ${status}.`, 'success');
     } catch (error) {
       console.error('Failed to update status:', error);
-      setNotice({ type: 'error', message: 'Could not update the lead status.' });
+      notify('Could not update the lead status.', 'error');
     } finally {
       setBusy(false);
     }
@@ -92,20 +87,19 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
     const confirmed = window.confirm(nextArchived ? `Archive ${lead.organisationName}?` : `Restore ${lead.organisationName}?`);
     if (!confirmed) return;
     setBusy(true);
-    setNotice({ type: '', message: '' });
     try {
       await archiveLead(lead.id, auth.currentUser?.uid || null, nextArchived);
-      setNotice({ type: 'success', message: nextArchived ? 'Lead archived.' : 'Lead restored.' });
+      notify(nextArchived ? 'Lead archived.' : 'Lead restored.', 'success');
     } catch (error) {
       console.error('Failed to archive lead:', error);
-      setNotice({ type: 'error', message: 'Could not update the archive state.' });
+      notify('Could not update the archive state.', 'error');
     } finally {
       setBusy(false);
     }
   };
 
   if (leadState.status === 'loading') {
-    return <div className="admin-empty"><Loader2 className="admin-spin" size={22} /><strong>Loading lead</strong></div>;
+    return <CrmSkeleton variant="detail" count={4} />;
   }
 
   if (leadState.status === 'missing') {
@@ -138,8 +132,6 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
           <button type="button" className="admin-button admin-button--primary" onClick={() => setShowActivity(true)}><Plus size={16} /> Record activity</button>
         </div>
       </div>
-
-      {notice.message && <div className={`admin-alert ${notice.type === 'error' ? 'admin-alert--error' : ''}`} role={notice.type === 'error' ? 'alert' : 'status'}>{notice.type === 'error' ? <AlertCircle size={17} /> : <Check size={17} />}{notice.message}</div>}
 
       <div className="crm-detail-grid">
         <section className="admin-card">
@@ -181,7 +173,10 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
         </section>
 
         <section className="admin-card">
-          <div className="admin-card__heading"><div><p className="admin-kicker">FOLLOW-UP</p><h2>Next action and follow-up</h2></div></div>
+          <div className="admin-card__heading">
+            <div><p className="admin-kicker">FOLLOW-UP</p><h2>Next action and follow-up</h2></div>
+            <button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => setShowFollowUp(true)}><CalendarClock size={14} /> Update</button>
+          </div>
           <dl className="crm-detail-list">
             <DetailItem label="Next action" value={lead.nextAction} />
             <DetailItem label="Next follow-up date"><span className={followUpClass}>{formatDate(lead.nextFollowUpDate)}{isOverdue(lead.nextFollowUpDate) ? ' (Overdue)' : isDueToday(lead.nextFollowUpDate) ? ' (Today)' : ''}</span></DetailItem>
@@ -196,7 +191,7 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
         <section className="admin-card crm-detail-full">
           <div className="admin-card__heading"><div><p className="admin-kicker">HISTORY</p><h2>Engagement history</h2></div><button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => setShowActivity(true)}><Plus size={14} /> Add activity</button></div>
           {activityState.status === 'loading' ? (
-            <div className="admin-empty admin-empty--compact"><Loader2 className="admin-spin" size={20} /><strong>Loading activities</strong></div>
+            <CrmSkeleton variant="followup" count={3} />
           ) : activityState.error ? (
             <div className="admin-alert admin-alert--error" role="alert"><AlertCircle size={17} />{activityState.error}</div>
           ) : activityState.activities.length === 0 ? (
@@ -224,13 +219,16 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
             <DetailItem label="Updated" value={formatDateTime(lead.updatedAt)} />
             <DetailItem label="Created by" value={lead.createdBy || '—'} />
             <DetailItem label="Updated by" value={lead.updatedBy || '—'} />
+            {lead.archived && <DetailItem label="Archived" value={formatDateTime(lead.archivedAt)} />}
+            {lead.archived && <DetailItem label="Archived by" value={lead.archivedBy || '—'} />}
             <DetailItem label="Record ID" value={lead.id} />
           </dl>
         </section>
       </div>
 
-      {showEdit && <LeadForm lead={lead} existingLeads={allLeads} onClose={() => setShowEdit(false)} onSaved={(message) => setNotice({ type: 'success', message })} />}
-      {showActivity && <ActivityForm leadId={lead.id} onClose={() => setShowActivity(false)} onSaved={(message) => setNotice({ type: 'success', message })} />}
+      {showEdit && <LeadForm lead={lead} onClose={() => setShowEdit(false)} onSaved={(message) => notify(message, 'success')} />}
+      {showActivity && <ActivityForm leadId={lead.id} onClose={() => setShowActivity(false)} onSaved={(message) => notify(message, 'success')} />}
+      {showFollowUp && <FollowUpQuickEdit lead={lead} onClose={() => setShowFollowUp(false)} onSaved={(message) => notify(message, 'success')} />}
     </>
   );
 }

@@ -177,6 +177,16 @@ service cloud.firestore {
         && (data.nextFollowUpDate == '' || data.nextFollowUpDate.matches('^\\d{4}-\\d{2}-\\d{2}$'))
         && data.generalNotes is string && data.generalNotes.size() <= 4000
         && data.lossReason is string && data.lossReason.size() <= 240
+        && (!data.keys().hasAny(['searchTokens']) || (
+          data.searchTokens is list
+          && data.searchTokens.size() <= 200
+        ))
+        && (!data.keys().hasAny(['dedupeKeys']) || (
+          data.dedupeKeys is list
+          && data.dedupeKeys.size() <= 10
+        ))
+        && (!data.keys().hasAny(['archivedAt']) || data.archivedAt == null || data.archivedAt is timestamp)
+        && (!data.keys().hasAny(['archivedBy']) || data.archivedBy == null || data.archivedBy is string)
         && data.archived is bool
         && (data.createdBy == null || data.createdBy is string)
         && (data.updatedBy == null || data.updatedBy is string);

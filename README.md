@@ -97,6 +97,79 @@ The public `/training` page displays only published announcements as image-led c
 
 Overview metrics count client-recorded public page views and distinct random browser IDs within the selected date range. They are anonymous estimates, not complete server-side traffic analytics. Ad blockers, offline visits, or storage restrictions may prevent events from being recorded.
 
+## Local development with the Firebase Emulator Suite
+
+The admin workspace and the Phase 1 CRM (Overview and Leads) can run entirely against local Firebase emulators, so no production data is touched.
+
+1. Create a gitignored `.env.local` with the emulator switch and the project's public web configuration:
+
+   ```text
+   VITE_FIREBASE_USE_EMULATORS=true
+   VITE_FIREBASE_API_KEY=your_firebase_api_key_here
+   VITE_FIREBASE_AUTH_DOMAIN=spenfel-5b47c.firebaseapp.com
+   VITE_FIREBASE_PROJECT_ID=spenfel-5b47c
+   VITE_FIREBASE_STORAGE_BUCKET=spenfel-5b47c.firebasestorage.app
+   VITE_FIREBASE_MESSAGING_SENDER_ID=your_messaging_sender_id_here
+   VITE_FIREBASE_APP_ID=your_firebase_app_id_here
+   ```
+
+   Emulator mode only activates in the Vite development server. A production build ignores the flag and uses the live project.
+
+2. Start the emulators (Auth, Firestore, Storage, and the Emulator UI):
+
+   ```bash
+   npm run emulators
+   ```
+
+   Ports: Auth `9099`, Firestore `8080`, Storage `9199`, Emulator UI `http://127.0.0.1:4000`. Firestore rules and indexes from `firestore.rules` and `firestore.indexes.json` are loaded automatically. Emulator data is in memory and resets when the emulators stop.
+
+3. In a second terminal, start Vite:
+
+   ```bash
+   npm run dev:emulator
+   # or: VITE_FIREBASE_USE_EMULATORS=true npm run dev
+   ```
+
+4. Create the repeatable local administrator and optional demo pipeline:
+
+   ```bash
+   npm run seed:crm            # admin user + grant, backfill existing leads
+   npm run seed:crm:samples    # same, plus 15 deterministic sample leads
+   ```
+
+   The seed script also backfills `searchTokens`, `dedupeKeys`, `archivedAt`, and `archivedBy` on existing leads. Run it after upgrading an emulator dataset created before those fields existed, otherwise search and duplicate detection cannot find legacy records.
+
+   Local credentials: `admin@spenfel.local` / `Admin123!` (Firestore grant `admins/{uid}` = `{ "active": true, "role": "admin" }`). These accounts exist only in the emulator.
+
+5. Open `http://localhost:5173/admin` and sign in. The CRM lives at `/admin/crm` (Overview) and `/admin/crm/leads`; follow-ups have a dedicated view at `/admin/crm/follow-ups`.
+
+### CRM UI shortcuts
+
+- `/` focuses the lead search.
+- `F` shows or hides the filters panel.
+- `N` opens the new-lead form.
+- `Esc` closes an open CRM dialog; on the leads screen it also closes filters or clears the search.
+- On the pipeline board, drag a card to another column to change its status. Status and priority can also be changed inline from the board or table.
+
+### CRM tests
+
+```bash
+npm run test:crm                 # pure unit tests (no emulator required)
+npm run test:crm:rules           # Firestore rules against the running emulators
+npm run test:crm:integration     # service, pagination, import, follow-up, dashboard tests
+npm run test:crm:emulator        # rules + integration
+```
+
+The rules and integration suites need `npm run emulators` running. They create isolated test users and records, then remove them. The integration suite covers lead CRUD, follow-up history, archive/restore metadata, cursor pagination, filters, board limits, follow-up buckets, dashboard counts, duplicate lookup, and non-admin denial.
+
+When deploying to production, publish both the rules and the new composite indexes:
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes
+```
+
+Review `firestore.indexes.json` before deploying if the production project already manages indexes elsewhere.
+
 ## Project Structure
 
 ```
