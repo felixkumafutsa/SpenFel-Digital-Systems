@@ -157,6 +157,7 @@ async function main() {
       assert.equal(after.nextFollowUpDate, addDaysToDateInput(today, 2));
       const activities = await collectActivities(id);
       assert.ok(activities.some((activity) => activity.activityType === 'Follow-up'));
+      assert.ok(activities.some((activity) => activity.subject === 'Lead updated' && activity.description.includes('Next action: Initial call → Updated call')));
     });
 
     await test('updateLeadFollowUp updates the next action and records history', async () => {
@@ -175,18 +176,22 @@ async function main() {
 
     await test('setLeadStatus records and clears the loss reason', async () => {
       const id = await addLead();
-      await setLeadStatus(id, 'Lost', adminUid, { lossReason: 'Budget frozen' });
+      await setLeadStatus(id, 'Lost', adminUid, { lossReason: 'Budget frozen', previousStatus: 'New' });
       assert.equal((await getLead(id)).lossReason, 'Budget frozen');
-      await setLeadStatus(id, 'Contacted', adminUid);
+      await setLeadStatus(id, 'Contacted', adminUid, { previousStatus: 'Lost' });
       assert.equal((await getLead(id)).lossReason, '');
+      const activities = await collectActivities(id);
+      assert.ok(activities.some((activity) => activity.subject === 'Status changed' && activity.description.includes('New → Lost')));
+      assert.ok(activities.some((activity) => activity.subject === 'Status changed' && activity.description.includes('Loss reason: Budget frozen')));
     });
 
     await test('setLeadPriority updates the priority inline', async () => {
       const id = await addLead();
-      await setLeadPriority(id, 'High', adminUid);
+      await setLeadPriority(id, 'High', adminUid, 'Medium');
       const after = await getLead(id);
       assert.equal(after.priority, 'High');
       assert.equal(after.updatedBy, adminUid);
+      assert.ok((await collectActivities(id)).some((activity) => activity.subject === 'Priority changed' && activity.description === 'Medium → High'));
     });
 
     await test('archive stores audit metadata and restore clears it', async () => {
@@ -196,6 +201,7 @@ async function main() {
       assert.equal(archived.archived, true);
       assert.equal(archived.archivedBy, adminUid);
       assert.ok(archived.archivedAt?.toDate);
+      assert.ok((await collectActivities(id)).some((activity) => activity.subject === 'Lead archived'));
 
       const activePage = await fetchLeadsPage({ search: marker, pageSize: 50 });
       assert.ok(!activePage.leads.some((lead) => lead.id === id));
@@ -208,6 +214,7 @@ async function main() {
       assert.equal(restored.archived, false);
       assert.equal(restored.archivedAt, null);
       assert.equal(restored.archivedBy, null);
+      assert.ok((await collectActivities(id)).some((activity) => activity.subject === 'Lead restored'));
     });
 
     await test('server pagination returns every matching lead exactly once', async () => {

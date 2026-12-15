@@ -71,7 +71,7 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
     }
     setBusy(true);
     try {
-      await setLeadStatus(lead.id, status, auth.currentUser?.uid || null, { lossReason });
+      await setLeadStatus(lead.id, status, auth.currentUser?.uid || null, { lossReason, previousStatus: lead.status });
       notify(`Lead status updated to ${status}.`, 'success');
     } catch (error) {
       console.error('Failed to update status:', error);

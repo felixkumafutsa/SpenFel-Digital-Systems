@@ -203,7 +203,7 @@ export default function LeadsPage({ initialView = 'kanban' }) {
     }
     setBusyId(lead.id);
     try {
-      await setLeadStatus(lead.id, status, auth.currentUser?.uid || null, { lossReason });
+      await setLeadStatus(lead.id, status, auth.currentUser?.uid || null, { lossReason, previousStatus: lead.status });
       notify(`${lead.organisationName} moved to ${status}.`, 'success');
       refresh();
     } catch (error) {
@@ -218,7 +218,7 @@ export default function LeadsPage({ initialView = 'kanban' }) {
     if (lead.priority === priority) return;
     setBusyId(lead.id);
     try {
-      await setLeadPriority(lead.id, priority, auth.currentUser?.uid || null);
+      await setLeadPriority(lead.id, priority, auth.currentUser?.uid || null, lead.priority || 'Medium');
       notify(`${lead.organisationName} priority set to ${priority}.`, 'success');
       refresh();
     } catch (error) {

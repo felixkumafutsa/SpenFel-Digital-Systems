@@ -322,6 +322,32 @@ function buildFollowUpActivity(leadId, before, after, userId) {
   };
 }
 
+function changedLeadFields(before = {}, after = {}) {
+  const labels = {
+    organisationName: 'Organisation', industry: 'Industry', website: 'Website',
+    contactPerson: 'Contact person', contactPosition: 'Position', email: 'Email', phone: 'Phone',
+    whatsapp: 'WhatsApp', productService: 'Product/service', opportunityDescription: 'Opportunity description',
+    estimatedValue: 'Estimated value', currency: 'Currency', leadSource: 'Lead source',
+    status: 'Status', priority: 'Priority', nextAction: 'Next action',
+    nextFollowUpDate: 'Follow-up date', generalNotes: 'Notes', lossReason: 'Loss reason',
+  };
+  return Object.entries(labels)
+    .filter(([key]) => normalizeText(before[key]) !== normalizeText(after[key]))
+    .map(([key, label]) => `${label}: ${normalizeText(before[key]) || '—'} → ${normalizeText(after[key]) || '—'}`);
+}
+
+function buildChangeActivity(leadId, subject, description, userId) {
+  return {
+    leadId,
+    activityType: 'Note',
+    subject,
+    description,
+    activityDate: new Date().toISOString(),
+    createdAt: serverTimestamp(),
+    createdBy: userId || null,
+  };
+}
+
 // A stalled write must never leave the lead save dialog stuck on "Saving".
 const ACTIVITY_WRITE_TIMEOUT_MS = 8000;
 
@@ -372,6 +398,10 @@ export async function updateLead(leadId, values, userId, previousLead = null) {
     ...safePayload,
     updatedAt: serverTimestamp(),
   });
+  if (previousLead) {
+    const changes = changedLeadFields(previousLead, safePayload);
+    if (changes.length) await recordChangeActivity(leadId, 'Lead updated', changes.join('\n'), userId);
+  }
   // History is best-effort and bounded so it cannot block the user-facing save.
   await recordFollowUpActivity(leadId, previousLead, safePayload, userId);
 }
@@ -401,15 +431,36 @@ export async function setLeadStatus(leadId, status, userId, extra = {}) {
   if (status === 'Lost') payload.lossReason = normalizeText(extra.lossReason);
   if (status !== 'Lost') payload.lossReason = '';
   await updateDoc(refDoc, payload);
+  const priorStatus = normalizeText(extra.previousStatus);
+  if (priorStatus && priorStatus !== status) {
+    const lossReason = status === 'Lost' && extra.lossReason ? `\nLoss reason: ${normalizeText(extra.lossReason)}` : '';
+    await recordChangeActivity(leadId, 'Status changed', `${priorStatus} → ${status}${lossReason}`, userId);
+  }
 }
 
-export async function setLeadPriority(leadId, priority, userId) {
+export async function setLeadPriority(leadId, priority, userId, previousPriority = '') {
   const refDoc = doc(crmDb, CRM_LEADS_COLLECTION, leadId);
   await updateDoc(refDoc, {
     priority,
     updatedAt: serverTimestamp(),
     updatedBy: userId || null,
   });
+  const prior = normalizeText(previousPriority);
+  if (prior && prior !== priority) {
+    await recordChangeActivity(leadId, 'Priority changed', `${prior} → ${priority}`, userId);
+  }
+}
+
+async function recordChangeActivity(leadId, subject, description, userId) {
+  try {
+    await withTimeout(
+      addDoc(collection(crmDb, CRM_ACTIVITIES_COLLECTION), buildChangeActivity(leadId, subject, description, userId)),
+      ACTIVITY_WRITE_TIMEOUT_MS,
+      'CRM history write timed out',
+    );
+  } catch (error) {
+    console.warn('Could not record CRM history:', error);
+  }
 }
 
 export async function archiveLead(leadId, userId, archived = true) {
@@ -422,6 +473,7 @@ export async function archiveLead(leadId, userId, archived = true) {
     ...payload,
     updatedAt: serverTimestamp(),
   });
+  await recordChangeActivity(leadId, archived ? 'Lead archived' : 'Lead restored', archived ? 'Record moved to the archive.' : 'Record restored to the active register.', userId);
 }
 
 export async function createActivity(leadId, values, userId) {
