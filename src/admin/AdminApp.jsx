@@ -45,10 +45,14 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
+  Wallet,
   Wrench,
   X,
 } from 'lucide-react';
 import CrmPage from './crm/CrmPage';
+import ProjectsPage from './projects/ProjectsPage';
+import ProjectDetailPage from './projects/ProjectDetailPage';
+import FinancePage from './finance/FinancePage';
 import { auth, db, firebaseConfigured, storage } from '../firebase';
 import { defaultProjects, defaultServices, defaultTrainingPrograms } from '../data/siteContent';
 import './admin.css';
@@ -56,11 +60,13 @@ import './admin.css';
 const navigation = [
   { id: 'overview', label: 'Overview', path: '/admin', icon: LayoutDashboard },
   { id: 'crm', label: 'CRM', path: '/admin/crm', icon: Building2 },
+  { id: 'delivery-projects', label: 'Delivery Projects', path: '/admin/projects', icon: Briefcase },
+  { id: 'finance', label: 'Finance', path: '/admin/finance', icon: Wallet },
   { id: 'messages', label: 'Messages', path: '/admin/messages', icon: MessageSquare },
   { id: 'newsletter', label: 'Newsletter', path: '/admin/newsletter', icon: Mail },
   { id: 'training-programs', label: 'Course Catalogue & Cohorts', path: '/admin/training', icon: GraduationCap },
   { id: 'training-requests', label: 'Course Enquiries', path: '/admin/training-requests', icon: ClipboardList },
-  { id: 'projects', label: 'Projects', path: '/admin/projects', icon: Briefcase },
+  { id: 'portfolio-projects', label: 'Portfolio Projects', path: '/admin/portfolio-projects', icon: ClipboardList },
   { id: 'services', label: 'Services', path: '/admin/services', icon: Wrench },
 ];
 
@@ -324,11 +330,16 @@ function AdminWorkspace({ user, onSignOut, mobileNavOpen, setMobileNavOpen }) {
         <div className="admin-content">
           {activeSection === 'overview' && <Overview />}
           {activeSection === 'crm' && <CrmPage />}
+          {activeSection === 'delivery-projects' && (() => {
+            const match = location.pathname.match(/^\/admin\/projects\/([^/]+)\/?$/);
+            return match ? <ProjectDetailPage projectId={decodeURIComponent(match[1])} /> : <ProjectsPage />;
+          })()}
+          {activeSection === 'finance' && <FinancePage />}
           {activeSection === 'messages' && <MessagesPage />}
           {activeSection === 'newsletter' && <NewsletterPage />}
           {activeSection === 'training-programs' && <TrainingProgramsPage />}
           {activeSection === 'training-requests' && <TrainingRequestsPage />}
-          {activeSection === 'projects' && <CollectionManager collectionName="projects" title="Projects" description="Manage the work and products shown in the public portfolio." defaults={defaultProjects} />}
+          {activeSection === 'portfolio-projects' && <CollectionManager collectionName="projects" title="Portfolio projects" description="Manage the work and products shown in the public portfolio." defaults={defaultProjects} />}
           {activeSection === 'services' && <CollectionManager collectionName="services" title="Services" description="Manage the services and capabilities shown on the public site." defaults={defaultServices} />}
         </div>
         <footer className="admin-footer"><span>SPENFEL DIGITAL SYSTEMS</span><span>ADMIN WORKSPACE · FIREBASE</span></footer>

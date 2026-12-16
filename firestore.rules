@@ -226,6 +226,179 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    function isNonEmptyString(value, max) {
+      return value is string && value.size() > 0 && value.size() <= max;
+    }
+
+    function isOptionalString(value, max) {
+      return value is string && value.size() <= max;
+    }
+
+    function isOptionalDateString(value) {
+      return value is string && (value == '' || value.matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
+    function isOptionalTimestamp(value) {
+      return value == null || value is timestamp;
+    }
+
+    function isValidDeliveryProject(data) {
+      return data.keys().hasAll(['name', 'clientName', 'status', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(data.name, 160)
+        && isOptionalString(data.clientName, 160)
+        && isOptionalString(data.projectCode, 60)
+        && data.status in ['Proposed', 'Active', 'On hold', 'Completed', 'Cancelled']
+        && isOptionalString(data.ownerId, 120)
+        && (!data.keys().hasAny(['teamMemberIds']) || (data.teamMemberIds is list && data.teamMemberIds.size() <= 50))
+        && (!data.keys().hasAny(['startDate']) || isOptionalDateString(data.startDate))
+        && (!data.keys().hasAny(['targetEndDate']) || isOptionalDateString(data.targetEndDate))
+        && (!data.keys().hasAny(['completedAt']) || isOptionalDateString(data.completedAt))
+        && (!data.keys().hasAny(['scope']) || isOptionalString(data.scope, 8000))
+        && (!data.keys().hasAny(['deliverables']) || isOptionalString(data.deliverables, 8000))
+        && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 8000))
+        && (!data.keys().hasAny(['contractValue']) || data.contractValue == null || (data.contractValue is number && data.contractValue >= 0))
+        && (!data.keys().hasAny(['budgetAmount']) || data.budgetAmount == null || (data.budgetAmount is number && data.budgetAmount >= 0))
+        && (!data.keys().hasAny(['currency']) || isOptionalString(data.currency, 8))
+        && (!data.keys().hasAny(['originatingLeadId']) || data.originatingLeadId == null || isOptionalString(data.originatingLeadId, 128))
+        && (!data.keys().hasAny(['createdBy']) || data.createdBy == null || data.createdBy is string)
+        && (!data.keys().hasAny(['updatedBy']) || data.updatedBy == null || data.updatedBy is string);
+    }
+
+    match /deliveryProjects/{projectId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidDeliveryProject(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidDeliveryProject(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    function isValidProjectTask(data) {
+      return data.keys().hasAll(['projectId', 'title', 'status', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(data.projectId, 128)
+        && isNonEmptyString(data.title, 200)
+        && (!data.keys().hasAny(['description']) || isOptionalString(data.description, 4000))
+        && (!data.keys().hasAny(['assignee']) || isOptionalString(data.assignee, 120))
+        && data.status in ['To do', 'In progress', 'Blocked', 'Done']
+        && (!data.keys().hasAny(['priority']) || data.priority in ['Low', 'Medium', 'High'])
+        && (!data.keys().hasAny(['startDate']) || isOptionalDateString(data.startDate))
+        && (!data.keys().hasAny(['dueDate']) || isOptionalDateString(data.dueDate))
+        && (!data.keys().hasAny(['completedAt']) || data.completedAt == null || data.completedAt is string || data.completedAt is timestamp)
+        && (!data.keys().hasAny(['sortOrder']) || data.sortOrder is number);
+    }
+
+    match /projectTasks/{taskId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidProjectTask(request.resource.data) && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && isValidProjectTask(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    function isValidProjectMilestone(data) {
+      return data.keys().hasAll(['projectId', 'title', 'status', 'createdAt', 'updatedAt'])
+        && isNonEmptyString(data.projectId, 128)
+        && isNonEmptyString(data.title, 200)
+        && data.status in ['Planned', 'In progress', 'Completed', 'Missed']
+        && (!data.keys().hasAny(['dueDate']) || isOptionalDateString(data.dueDate))
+        && (!data.keys().hasAny(['deliverable']) || isOptionalString(data.deliverable, 2000))
+        && (!data.keys().hasAny(['acceptanceNotes']) || isOptionalString(data.acceptanceNotes, 2000));
+    }
+
+    match /projectMilestones/{milestoneId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidProjectMilestone(request.resource.data) && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && isValidProjectMilestone(request.resource.data) && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /financeAccounts/{accountId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.type in ['Cash', 'Bank', 'Mobile money', 'Card', 'Other']
+        && request.resource.data.currency is string && request.resource.data.currency.size() > 0 && request.resource.data.currency.size() <= 8
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 120
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    match /financeFunds/{fundId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /financeCategories/{categoryId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+    match /financeAllocationPolicies/{policyId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 160
+        && request.resource.data.allocations is list && request.resource.data.allocations.size() > 0 && request.resource.data.allocations.size() <= 20
+        && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin() && request.resource.data.createdAt == resource.data.createdAt && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    function isValidFinanceTransaction(data) {
+      return data.keys().hasAll(['date', 'type', 'status', 'currency', 'baseAmount', 'accountId', 'createdAt', 'updatedAt'])
+        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.type in ['Income', 'Expense', 'Transfer', 'Adjustment', 'Opening balance']
+        && data.status in ['Draft', 'Posted', 'Reconciled', 'Void']
+        && data.currency is string && data.currency.size() > 0 && data.currency.size() <= 8
+        && data.baseAmount is number && data.baseAmount >= 0
+        && data.accountId is string && data.accountId.size() > 0
+        && (!data.keys().hasAny(['reference']) || isOptionalString(data.reference, 120))
+        && (!data.keys().hasAny(['description']) || isOptionalString(data.description, 500))
+        && (!data.keys().hasAny(['projectId']) || data.projectId == null || isOptionalString(data.projectId, 128))
+        && (!data.keys().hasAny(['leadId']) || data.leadId == null || isOptionalString(data.leadId, 128))
+        && (!data.keys().hasAny(['attachment']) || data.attachment == null || data.attachment is map)
+        && (!data.keys().hasAny(['attachmentName']) || isOptionalString(data.attachmentName, 260))
+        && (!data.keys().hasAny(['attachmentUrl']) || isOptionalString(data.attachmentUrl, 2000))
+        && (!data.keys().hasAny(['extraction']) || data.extraction == null || data.extraction is map);
+    }
+
+    match /financeTransactions/{txId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidFinanceTransaction(request.resource.data) && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
+      // Posted transactions are immutable except limited reconciliation/status metadata by admin.
+      allow update: if isAdmin()
+        && resource.data.createdAt == request.resource.data.createdAt
+        && request.resource.data.updatedAt == request.time
+        && (resource.data.status == 'Draft' || (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reconciledAt', 'reconciledBy', 'updatedAt', 'updatedBy', 'notes'])
+        ));
+      allow delete: if false;
+    }
+
+    match /financeEntries/{entryId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.transactionId is string && request.resource.data.transactionId.size() > 0
+        && request.resource.data.direction in ['in', 'out']
+        && request.resource.data.amount is number && request.resource.data.amount >= 0
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if false;
+    }
+
+    match /financeReconciliations/{reconciliationId} {
+      allow get, list: if isAdmin();
+      allow create, update: if isAdmin();
+      allow delete: if false;
+    }
+
+
     match /courseCategories/{categoryId} {
       allow get, list: if true;
       allow create, update, delete: if isAdmin();

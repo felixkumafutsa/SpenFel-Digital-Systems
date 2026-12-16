@@ -5,12 +5,14 @@ import {
   Archive,
   ArchiveRestore,
   ArrowLeft,
+  Briefcase,
   CalendarClock,
   Pencil,
   Plus,
 } from 'lucide-react';
 import { auth } from '../../firebase';
 import { archiveLead, setLeadStatus, subscribeLead, subscribeLeadActivities } from './crmService';
+import { createProjectFromLead, getProjectByOriginatingLead } from '../projects/projectService';
 import { LEAD_STATUSES } from './crmConstants';
 import { formatCurrency, formatDate, formatDateTime, isDueToday, isOverdue } from './crmUtils';
 import LeadForm from './LeadForm';
@@ -38,6 +40,8 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
   const [showActivity, setShowActivity] = useState(false);
   const [showFollowUp, setShowFollowUp] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [linkedProject, setLinkedProject] = useState(null);
+  const [projectBusy, setProjectBusy] = useState(false);
 
   useEffect(() => {
     if (!leadId) return undefined;
@@ -57,6 +61,17 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
       console.error('Failed to load activities:', error);
       setActivityState({ status: 'error', activities: [], error: 'Could not load activity history.' });
     });
+  }, [leadId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!leadId) return undefined;
+    getProjectByOriginatingLead(leadId).then((project) => {
+      if (!cancelled) setLinkedProject(project);
+    }).catch((error) => {
+      console.warn('Could not check linked project:', error);
+    });
+    return () => { cancelled = true; };
   }, [leadId]);
 
   const lead = leadState.lead;
@@ -98,6 +113,22 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
     }
   };
 
+  const handleCreateProject = async () => {
+    if (!lead) return;
+    setProjectBusy(true);
+    try {
+      const result = await createProjectFromLead(lead, auth.currentUser?.uid || null);
+      setLinkedProject({ id: result.id, name: `${lead.organisationName} project` });
+      notify(result.created ? 'Delivery project created from this lead.' : 'Delivery project already exists for this lead.', result.created ? 'success' : 'info');
+      navigate(`/admin/projects/${result.id}`);
+    } catch (error) {
+      console.error('Failed to create project from lead:', error);
+      notify('Could not create a delivery project from this lead.', 'error');
+    } finally {
+      setProjectBusy(false);
+    }
+  };
+
   if (leadState.status === 'loading') {
     return <CrmSkeleton variant="detail" count={4} />;
   }
@@ -129,6 +160,13 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
         <div className="crm-heading-actions">
           <button type="button" className="admin-button admin-button--quiet" onClick={toggleArchive} disabled={busy}>{lead.archived ? <ArchiveRestore size={16} /> : <Archive size={16} />}{lead.archived ? 'Restore' : 'Archive'}</button>
           <button type="button" className="admin-button admin-button--quiet" onClick={() => setShowEdit(true)}><Pencil size={16} /> Edit lead</button>
+          {lead.status === 'Won' && (
+            linkedProject?.id ? (
+              <Link to={`/admin/projects/${linkedProject.id}`} className="admin-button admin-button--quiet"><Briefcase size={16} /> Open project</Link>
+            ) : (
+              <button type="button" className="admin-button admin-button--quiet" onClick={handleCreateProject} disabled={projectBusy}><Briefcase size={16} /> {projectBusy ? 'Creating…' : 'Create project'}</button>
+            )
+          )}
           <button type="button" className="admin-button admin-button--primary" onClick={() => setShowActivity(true)}><Plus size={16} /> Record activity</button>
         </div>
       </div>
@@ -164,6 +202,7 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
             <DetailItem label="Status"><span className={`crm-badge crm-badge--${String(lead.status || 'new').toLowerCase().replace(/[^a-z]+/g, '-')}`}>{lead.status}</span></DetailItem>
             <DetailItem label="Priority"><span className={`crm-badge crm-badge--priority-${String(lead.priority || 'medium').toLowerCase()}`}>{lead.priority}</span></DetailItem>
             <DetailItem label="Loss reason" value={lead.status === 'Lost' ? lead.lossReason || 'Not specified' : '—'} />
+            <DetailItem label="Delivery project">{linkedProject?.id ? <Link className="crm-link" to={`/admin/projects/${linkedProject.id}`}>{linkedProject.name || linkedProject.id}</Link> : (lead.convertedProjectId ? <Link className="crm-link" to={`/admin/projects/${lead.convertedProjectId}`}>{lead.convertedProjectId}</Link> : '—')}</DetailItem>
           </dl>
           <label className="admin-field crm-status-field"><span>Change status</span>
             <select value={lead.status} disabled={busy} onChange={(e) => changeStatus(e.target.value)}>
