@@ -8,15 +8,16 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "emulators": "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH npx --yes firebase-tools emulators:start --only auth,firestore,storage",
+    "emulators": "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH npx --yes firebase-tools@13.35.1 emulators:start --only auth,firestore,storage",
     "dev:emulator": "VITE_FIREBASE_USE_EMULATORS=true vite",
     "seed:courses": "node scripts/seedCourses.js",
     "seed:crm": "node --import ./scripts/esm-resolve-extension.mjs scripts/seedCrmEmulator.mjs",
     "seed:crm:samples": "node --import ./scripts/esm-resolve-extension.mjs scripts/seedCrmEmulator.mjs --samples",
     "test:crm": "node --import ./scripts/esm-resolve-extension.mjs --test scripts/tests/*.test.js",
     "test:crm:rules": "node --import ./scripts/esm-resolve-extension.mjs scripts/testCrmRules.mjs",
+    "test:finance:rules": "node --import ./scripts/esm-resolve-extension.mjs scripts/testFinanceRules.mjs",
     "test:crm:integration": "node --import ./scripts/esm-resolve-extension.mjs scripts/testCrmIntegration.mjs",
-    "test:crm:emulator": "npm run test:crm:rules && npm run test:crm:integration"
+    "test:crm:emulator": "npm run test:crm:rules && npm run test:finance:rules && npm run test:crm:integration"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",

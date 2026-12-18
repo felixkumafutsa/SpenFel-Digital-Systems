@@ -2703,6 +2703,18 @@
 }
 
 
+
+.finance-workbook-controls { margin-bottom: 1rem; }
+.finance-import-table { min-width: 1200px; }
+.finance-import-table td { font-size: .8rem; }
+.finance-row--skipped { opacity: .62; background: rgba(15,23,42,.02); }
+.finance-check-list { display: flex; flex-direction: column; gap: .25rem; max-width: 320px; }
+.finance-check { display: inline-flex; align-items: flex-start; gap: .35rem; font-size: .72rem; line-height: 1.35; }
+.finance-check--error { color: #dc2626; }
+.finance-check--warn { color: #b45309; }
+.finance-check--ok { color: #15803d; }
+.finance-check svg { flex-shrink: 0; margin-top: 1px; }
+
 @media (max-width: 1180px) {
   .finance-stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .finance-record-grid { grid-template-columns: 1fr; }

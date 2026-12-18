@@ -78,6 +78,7 @@ const TABS = [
   { id: 'overview', label: 'Overview' },
   { id: 'ledger', label: 'Ledger' },
   { id: 'record', label: 'Record transaction' },
+  { id: 'import', label: 'Import workbook' },
   { id: 'setup', label: 'Setup' },
 ];
 
@@ -141,6 +142,15 @@ export default function FinancePage() {
   const [extraction, setExtraction] = useState(null);
   const [extractionError, setExtractionError] = useState('');
 
+  const [workbookFile, setWorkbookFile] = useState(null);
+  const [workbookAccountId, setWorkbookAccountId] = useState('');
+  const [workbookPolicyId, setWorkbookPolicyId] = useState('');
+  const [workbookData, setWorkbookData] = useState(null);
+  const [workbookAnalysis, setWorkbookAnalysis] = useState(null);
+  const [workbookError, setWorkbookError] = useState('');
+  const [workbusy, setWorkbusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+
   useEffect(() => {
     let mounted = true;
     setLoading(true);
@@ -163,6 +173,19 @@ export default function FinancePage() {
   useEffect(() => {
     if (!txForm.allocationPolicyId && policies[0]?.id) setTxForm((c) => ({ ...c, allocationPolicyId: policies[0].id }));
   }, [policies, txForm.allocationPolicyId]);
+  useEffect(() => {
+    if (!workbookAccountId && accounts[0]?.id) setWorkbookAccountId(accounts[0].id);
+  }, [accounts, workbookAccountId]);
+  useEffect(() => {
+    if (!workbookPolicyId && policies[0]?.id) setWorkbookPolicyId(policies[0].id);
+  }, [policies, workbookPolicyId]);
+  useEffect(() => {
+    if (!workbookData) return;
+    const policy = policies.find((p) => p.id === workbookPolicyId) || policies[0] || null;
+    const analysis = analyzeWorkbookRows(workbookData.rows, { existingTransactions: transactions, accountId: workbookAccountId, selectedPolicy: policy });
+    setWorkbookAnalysis(analysis);
+  }, [workbookData, workbookAccountId, workbookPolicyId, policies, transactions]);
+
   useEffect(() => {
     if (!txForm.fundId && funds[0]?.name) {
       setTxForm((c) => ({ ...c, fundId: c.fundId || funds[0].name, fromFundId: c.fromFundId || funds[0].name, toFundId: c.toFundId || (funds[1]?.name || funds[0].name) }));
@@ -395,6 +418,75 @@ export default function FinancePage() {
       notify(err?.code === 'permission-denied' ? 'You do not have permission to save finance records.' : (err?.message || 'Could not save transaction.'), 'error');
     } finally {
       setSavingTx(false);
+    }
+  };
+
+  const handleWorkbookFile = async (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (!/\.(xlsx|xls|csv)$/i.test(file.name)) {
+      notify('Choose an .xlsx or .csv workbook.', 'error');
+      event.target.value = '';
+      return;
+    }
+    setWorkbusy(true);
+    setWorkbookError('');
+    setWorkbookFile(file);
+    try {
+      const buffer = await file.arrayBuffer();
+      const parsed = parseWorkbookFile(buffer, file.name);
+      setWorkbookData(parsed);
+      if (parsed.issues.some((i) => i.level === 'error')) setWorkbookError(parsed.issues.find((i) => i.level === 'error').message);
+      notify(`Parsed ${parsed.rows.length} row(s) from ${parsed.sheetName || file.name}.`, 'success');
+    } catch (err) {
+      console.error('Workbook parse failed:', err);
+      setWorkbookError(err?.message || 'Could not parse the workbook.');
+      setWorkbookData(null);
+    } finally {
+      setWorkbusy(false);
+    }
+  };
+
+  const toggleWorkbookRow = (rowId, value) => {
+    setWorkbookAnalysis((current) => {
+      if (!current) return current;
+      return {
+        ...current,
+        rows: current.rows.map((row) => row.rowId === rowId ? { ...row, action: value } : row),
+      };
+    });
+  };
+
+  const commitWorkbookImport = async () => {
+    if (!workbookAnalysis) return;
+    const selected = buildImportTransactions(workbookAnalysis.rows, {
+      accountId: workbookAccountId,
+      currency: DEFAULT_BASE_CURRENCY,
+      allocationPolicyId: workbookPolicyId,
+      allocationPolicyName: policies.find((p) => p.id === workbookPolicyId)?.name || '',
+    });
+    if (!selected.length) return notify('No rows are selected for import.', 'error');
+    if (!workbookAccountId) return notify('Select the account to post these rows to.', 'error');
+    setImporting(true);
+    try {
+      const ids = await importFinanceTransactions(selected, {
+        userId: auth.currentUser?.uid || null,
+        accountId: workbookAccountId,
+        currency: DEFAULT_BASE_CURRENCY,
+        policies,
+        funds,
+      });
+      notify(`Imported ${ids.length} transaction(s).`, 'success');
+      setWorkbookFile(null);
+      setWorkbookData(null);
+      setWorkbookAnalysis(null);
+      setWorkbookError('');
+      setActiveTab('ledger');
+    } catch (err) {
+      console.error('Workbook import failed:', err);
+      notify(err?.code === 'permission-denied' ? 'You do not have permission to save finance records.' : (err?.message || 'Could not import workbook.'), 'error');
+    } finally {
+      setImporting(false);
     }
   };
 
@@ -837,6 +929,78 @@ export default function FinancePage() {
               <button type="submit" className="admin-button admin-button--primary" disabled={savingTx}>{savingTx ? <Loader2 className="admin-spin" size={16} /> : <Check size={16} />} {savingTx ? 'Saving…' : 'Record transaction'}</button>
             </div>
           </form>
+        </section>
+      )}
+
+      {activeTab === 'import' && (
+        <section className="admin-card crm-detail-full">
+          <div className="admin-card__heading">
+            <div><p className="admin-kicker">WORKBOOK IMPORT</p><h2>Import cashbook (.xlsx / .csv)</h2></div>
+            <span className="crm-muted">Preview and smart checks run before anything is saved.</span>
+          </div>
+
+          <div className="finance-import-controls finance-workbook-controls">
+            <input id="finance-workbook-input" className="finance-file-input" type="file" accept=".xlsx,.xls,.csv" onChange={handleWorkbookFile} />
+            <label htmlFor="finance-workbook-input" className="admin-button admin-button--quiet finance-file-label"><FileSpreadsheet size={16} /> Choose workbook</label>
+            <label className="finance-filter"><span>Account</span><select value={workbookAccountId} onChange={(e) => setWorkbookAccountId(e.target.value)}><option value="">Select account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
+            <label className="finance-filter"><span>Income policy</span><select value={workbookPolicyId} onChange={(e) => setWorkbookPolicyId(e.target.value)}><option value="">Select policy</option>{policies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            {workbookFile && <span className="crm-badge crm-badge--blue">{workbookFile.name}</span>}
+            {workbusy && <span className="crm-muted"><Loader2 className="admin-spin" size={14} /> Parsing…</span>}
+          </div>
+          {workbookError && <div className="admin-alert admin-alert--error" role="alert"><AlertCircle size={16} />{workbookError}</div>}
+
+          {workbookAnalysis ? (
+            <>
+              <div className="finance-ledger-summary">
+                <span>Rows: <strong>{workbookAnalysis.summary.total}</strong></span>
+                <span>Ready: <strong className="finance-amount is-positive">{workbookAnalysis.summary.ready}</strong></span>
+                <span>Warning: <strong>{workbookAnalysis.summary.warnings}</strong></span>
+                <span>Duplicates: <strong>{workbookAnalysis.summary.duplicates}</strong></span>
+                <span>Errors: <strong className="finance-amount is-negative">{workbookAnalysis.summary.errors}</strong></span>
+                <span>Cash in: <strong>{formatMoney(workbookAnalysis.summary.cashIn)}</strong></span>
+                <span>Cash out: <strong>{formatMoney(workbookAnalysis.summary.cashOut)}</strong></span>
+                <span>Fees: <strong>{formatMoney(workbookAnalysis.summary.fees)}</strong></span>
+              </div>
+
+              <div className="admin-table-scroll">
+                <table className="admin-table finance-table finance-import-table">
+                  <thead><tr><th>Import</th><th>Row</th><th>Date</th><th>Ref</th><th>Description</th><th>Type</th><th>Amount</th><th>Fee</th><th>Fund / Transfer</th><th>Checks</th></tr></thead>
+                  <tbody>
+                    {workbookAnalysis.rows.map((row) => (
+                      <tr key={row.rowId} className={row.action === 'import' ? '' : 'finance-row--skipped'}>
+                        <td><input type="checkbox" checked={row.action === 'import'} disabled={row.status === 'error' || row.status === 'duplicate'} onChange={(e) => toggleWorkbookRow(row.rowId, e.target.checked ? 'import' : 'skip')} /></td>
+                        <td>{row.sourceRowNumber}</td>
+                        <td>{row.date || <span className="crm-muted">{row.dateRaw || '—'}</span>}</td>
+                        <td>{row.reference || <span className="crm-muted">TBC</span>}</td>
+                        <td><div className="finance-ledger-details"><strong>{row.description || '—'}</strong><span className="crm-muted">Row {row.sourceRowNumber}</span></div></td>
+                        <td><span className={`crm-badge crm-badge--${typeTone(row.type)}`}>{row.type}</span></td>
+                        <td>{formatMoney(row.amount)}</td>
+                        <td>{row.fee ? formatMoney(row.fee) : '—'}</td>
+                        <td><span className="crm-muted">{row.type === 'Transfer' ? `${row.fromFundId || '—'} → ${row.toFundId || '—'}` : row.fundId || '—'}</span></td>
+                        <td>
+                          <div className="finance-check-list">
+                            {row.issues.map((issue) => <span key={issue} className="finance-check finance-check--error"><AlertCircle size={12} />{issue}</span>)}
+                            {row.warnings.map((warning) => <span key={warning} className="finance-check finance-check--warn"><AlertCircle size={12} />{warning}</span>)}
+                            {row.duplicate && <span className="finance-check finance-check--warn"><AlertCircle size={12} />{row.duplicate.reason}</span>}
+                            {row.issues.length === 0 && row.warnings.length === 0 && !row.duplicate && <span className="finance-check finance-check--ok"><Check size={12} />Checks passed</span>}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="admin-dialog__actions finance-record-actions">
+                <button type="button" className="admin-button admin-button--quiet" onClick={() => { setWorkbookFile(null); setWorkbookData(null); setWorkbookAnalysis(null); setWorkbookError(''); }}>Clear</button>
+                <button type="button" className="admin-button admin-button--primary" onClick={commitWorkbookImport} disabled={importing || !workbookAnalysis.rows.some((r) => r.action === 'import')}>
+                  {importing ? <Loader2 className="admin-spin" size={16} /> : <Upload size={16} />} {importing ? 'Importing…' : `Import ${workbookAnalysis.rows.filter((r) => r.action === 'import').length} row(s)`}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div className="admin-empty admin-empty--compact"><FileSpreadsheet size={24} /><strong>Choose a workbook to preview</strong><span>Supports the cashbook layout with Date, Ref, Description, Cash In/Out, Fee, fund deltas, and balances. .xlsx is recommended; .csv also works.</span></div>
+          )}
         </section>
       )}
 

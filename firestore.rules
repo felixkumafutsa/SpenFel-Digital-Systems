@@ -353,7 +353,8 @@ service cloud.firestore {
 
     function isValidFinanceTransaction(data) {
       return data.keys().hasAll(['date', 'type', 'status', 'currency', 'baseAmount', 'accountId', 'createdAt', 'updatedAt'])
-        && data.date is string && data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && data.date is string
+        && ((data.status == 'Draft' && data.date == '') || data.date.matches('^\\d{4}-\\d{2}-\\d{2}$'))
         && data.type in ['Income', 'Expense', 'Transfer', 'Adjustment', 'Opening balance']
         && data.status in ['Draft', 'Posted', 'Reconciled', 'Void']
         && data.currency is string && data.currency.size() > 0 && data.currency.size() <= 8

@@ -125,11 +125,12 @@ export async function createAllocationPolicy(values, userId) {
   return ref.id;
 }
 
-function buildTransactionEntries({ type, amount, accountId, fundId, fromFundId, toFundId, categoryId, policy, description }) {
+function buildTransactionEntries({ type, amount, accountId, fundId, fromFundId, toFundId, categoryId, policy, description, feeAmount = 0, feeFundId = '' }) {
   const amt = roundMoney(Number(amount) || 0);
+  const fee = roundMoney(Number(feeAmount) || 0);
   if (type === 'Income') {
     const shares = computeFundShares(amt, policy?.allocations || []);
-    return shares.map((share) => ({
+    const entries = shares.map((share) => ({
       accountId,
       fundName: share.fundName,
       categoryId: categoryId || null,
@@ -137,18 +138,109 @@ function buildTransactionEntries({ type, amount, accountId, fundId, fromFundId, 
       amount: share.amount,
       memo: `Income allocation ${share.percent}%`,
     }));
+    // If an income fee is explicitly recorded, deduct it from a specified fund (or leave as reported fee only).
+    if (fee > 0 && (feeFundId || fundId)) {
+      entries.push({ accountId, fundName: feeFundId || fundId, categoryId: categoryId || null, direction: 'out', amount: fee, memo: 'Fee' });
+    }
+    return entries;
   }
   if (type === 'Expense') {
-    return [{ accountId, fundName: fundId, categoryId: categoryId || null, direction: 'out', amount: amt, memo: description || 'Expense' }];
+    const entries = [{ accountId, fundName: fundId, categoryId: categoryId || null, direction: 'out', amount: amt, memo: description || 'Expense' }];
+    if (fee > 0) {
+      entries.push({ accountId, fundName: feeFundId || fundId, categoryId: categoryId || null, direction: 'out', amount: fee, memo: `Fee: ${description || 'Expense'}`.slice(0, 160) });
+    }
+    return entries;
   }
   if (type === 'Transfer') {
-    return [
+    const entries = [
       { accountId, fundName: fromFundId, categoryId: categoryId || null, direction: 'out', amount: amt, memo: `Transfer to ${toFundId}` },
       { accountId, fundName: toFundId, categoryId: categoryId || null, direction: 'in', amount: amt, memo: `Transfer from ${fromFundId}` },
     ];
+    if (fee > 0) {
+      entries.push({ accountId, fundName: feeFundId || fromFundId, categoryId: categoryId || null, direction: 'out', amount: fee, memo: 'Transfer fee' });
+    }
+    return entries;
   }
-  // Adjustment / Opening balance
-  return [{ accountId, fundName: fundId || 'Unallocated', categoryId: categoryId || null, direction: 'in', amount: amt, memo: description || type }];
+  // Adjustment / Opening balance (positive amount = in; negative amount = out)
+  const direction = amt < 0 ? 'out' : 'in';
+  return [{ accountId, fundName: fundId || 'Unallocated', categoryId: categoryId || null, direction, amount: Math.abs(amt), memo: description || type }];
+}
+
+export async function importFinanceTransactions(rows, { userId, accountId, currency = DEFAULT_BASE_CURRENCY, policies = [], funds = [] } = {}) {
+  const validPolicies = Array.isArray(policies) ? policies : [];
+  const validFunds = Array.isArray(funds) ? funds : [];
+  const importedIds = [];
+
+  for (const values of rows) {
+    const type = normalizeText(values.type) || 'Income';
+    const amount = roundMoney(Number(values.amount) || 0);
+    const fee = roundMoney(Number(values.feeAmount) || 0);
+    const policy = validPolicies.find((item) => item.id === values.allocationPolicyId) || null;
+    const fundName = normalizeText(values.fundId);
+    const feeFundId = normalizeText(values.feeFundId) || fundName || (validFunds.find((f) => f.name === fundName)?.name || '');
+    const fundId = validFunds.find((f) => f.name === fundName)?.name || fundName || null;
+    const fromFundId = normalizeText(values.fromFundId) || null;
+    const toFundId = normalizeText(values.toFundId) || null;
+    const entries = buildTransactionEntries({
+      type,
+      amount,
+      accountId,
+      fundId,
+      fromFundId,
+      toFundId,
+      categoryId: values.categoryId || null,
+      policy,
+      description: normalizeText(values.description),
+      feeAmount: fee,
+      feeFundId,
+    });
+
+    const txRef = doc(collection(financeDb, FINANCE_TRANSACTIONS_COLLECTION));
+    const entryRefs = entries.map(() => doc(collection(financeDb, FINANCE_ENTRIES_COLLECTION)));
+    await runTransaction(financeDb, async (tx) => {
+      tx.set(txRef, {
+        date: toDateInputValue(values.date),
+        reference: normalizeText(values.reference),
+        description: normalizeText(values.description),
+        type,
+        status: normalizeText(values.status) || 'Posted',
+        currency: normalizeText(values.currency) || currency,
+        baseAmount: amount,
+        accountId,
+        categoryId: values.categoryId || null,
+        projectId: values.projectId || null,
+        leadId: values.leadId || null,
+        allocationPolicyId: policy?.id || null,
+        allocationPolicyName: policy?.name || values.allocationPolicyName || null,
+        allocationSnapshot: type === 'Income' ? computeFundShares(amount, policy?.allocations || []) : null,
+        feeAmount: fee || null,
+        fundId,
+        fromFundId,
+        toFundId,
+        receiptRefs: normalizeText(values.receiptRefs || values.reference),
+        notes: normalizeText(values.notes),
+        source: normalizeText(values.source) || 'workbook-import',
+        importMeta: values.importMeta || null,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        createdBy: userId || null,
+        updatedBy: userId || null,
+      });
+      entryRefs.forEach((entryRef, index) => {
+        tx.set(entryRef, {
+          transactionId: txRef.id,
+          date: toDateInputValue(values.date),
+          type,
+          status: normalizeText(values.status) || 'Posted',
+          ...entries[index],
+          createdAt: serverTimestamp(),
+          createdBy: userId || null,
+        });
+      });
+    });
+    importedIds.push(txRef.id);
+  }
+  return importedIds;
 }
 
 function safeFileName(name) {
@@ -202,6 +294,8 @@ export async function createFinanceTransaction(values, userId, { policies = [], 
     categoryId: values.categoryId || null,
     policy,
     description: normalizeText(values.description),
+    feeAmount: values.feeAmount,
+    feeFundId: values.feeFundId || values.fundId,
   });
 
   const attachment = values.attachment && values.attachment.url ? {
