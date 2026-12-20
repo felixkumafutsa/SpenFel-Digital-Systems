@@ -28,6 +28,7 @@ import {
   sanitizeLead,
   toDateInputValue,
 } from './crmUtils';
+import { buildFollowUpPayload, describeFollowUpChange, hasFollowUpChange } from './crmFollowUpUtils';
 import {
   BOARD_COLUMN_LIMIT,
   FOLLOW_UP_BUCKET_LIMIT,
@@ -305,17 +306,14 @@ export async function findRecentLeads(limitCount = 8) {
 }
 
 function buildFollowUpActivity(leadId, before, after, userId) {
-  const beforeAction = normalizeText(before?.nextAction);
-  const afterAction = normalizeText(after.nextAction);
-  const beforeDate = normalizeText(before?.nextFollowUpDate);
-  const afterDate = normalizeText(after.nextFollowUpDate);
-  const changed = beforeAction !== afterAction || beforeDate !== afterDate;
-  if (!changed || (!afterAction && !afterDate)) return null;
+  if (!hasFollowUpChange(before, after)) return null;
+  const { nextAction, nextFollowUpDate, generalNotes } = buildFollowUpPayload(after);
+  if (!nextAction && !nextFollowUpDate && !generalNotes) return null;
   return {
     leadId,
     activityType: 'Follow-up',
     subject: 'Follow-up updated',
-    description: `Next action: ${afterAction || '—'}\nNext follow-up date: ${afterDate || '—'}`,
+    description: describeFollowUpChange(before, { nextAction, nextFollowUpDate, generalNotes }),
     activityDate: new Date().toISOString(),
     createdAt: serverTimestamp(),
     createdBy: userId || null,
@@ -328,8 +326,7 @@ function changedLeadFields(before = {}, after = {}) {
     contactPerson: 'Contact person', contactPosition: 'Position', email: 'Email', phone: 'Phone',
     whatsapp: 'WhatsApp', productService: 'Product/service', opportunityDescription: 'Opportunity description',
     estimatedValue: 'Estimated value', currency: 'Currency', leadSource: 'Lead source',
-    status: 'Status', priority: 'Priority', nextAction: 'Next action',
-    nextFollowUpDate: 'Follow-up date', generalNotes: 'Notes', lossReason: 'Loss reason',
+    status: 'Status', priority: 'Priority', lossReason: 'Loss reason',
   };
   return Object.entries(labels)
     .filter(([key]) => normalizeText(before[key]) !== normalizeText(after[key]))
@@ -407,18 +404,14 @@ export async function updateLead(leadId, values, userId, previousLead = null) {
 }
 
 export async function updateLeadFollowUp(leadId, values, userId, previousLead = null) {
-  const nextAction = normalizeText(values.nextAction).slice(0, 240);
-  const nextFollowUpDate = /^\d{4}-\d{2}-\d{2}$/.test(normalizeText(values.nextFollowUpDate))
-    ? normalizeText(values.nextFollowUpDate)
-    : '';
+  const payload = buildFollowUpPayload(values);
   await updateDoc(doc(crmDb, CRM_LEADS_COLLECTION, leadId), {
-    nextAction,
-    nextFollowUpDate,
+    ...payload,
     updatedAt: serverTimestamp(),
     updatedBy: userId || null,
   });
   // History is best-effort and bounded so it cannot block the user-facing save.
-  await recordFollowUpActivity(leadId, previousLead, { nextAction, nextFollowUpDate }, userId);
+  await recordFollowUpActivity(leadId, previousLead, payload, userId);
 }
 
 export async function setLeadStatus(leadId, status, userId, extra = {}) {

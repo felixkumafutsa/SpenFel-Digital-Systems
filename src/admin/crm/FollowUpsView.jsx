@@ -115,6 +115,7 @@ function FollowUpItem({ lead, tone, busyId, onEdit }) {
             <Target size={13} aria-hidden="true" />
             <span>{lead.nextAction || 'No next action set'}</span>
           </p>
+          {lead.generalNotes && <p className="crm-followup-item__notes">{lead.generalNotes}</p>}
           <p className="crm-followup-item__contact">
             <User size={13} aria-hidden="true" />
             <span>{contact}</span>

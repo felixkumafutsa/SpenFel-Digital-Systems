@@ -19,6 +19,11 @@ import {
   Trash2,
   Wallet,
   Wand2,
+  Upload,
+  FileSpreadsheet,
+  Eye,
+  Download,
+  CalendarDays,
 } from 'lucide-react';
 import { auth } from '../../firebase';
 import {
@@ -27,6 +32,11 @@ import {
   createFinanceAccount,
   createFinanceTransaction,
   ensureFinanceDefaults,
+  importFinanceTransactions,
+  postFinanceDraft,
+  reconcileFinanceTransaction,
+  reverseAndReplaceFinanceTransaction,
+  voidFinanceTransaction,
   subscribeFinanceAccounts,
   subscribeFinanceCategories,
   subscribeFinanceEntries,
@@ -49,6 +59,10 @@ import {
   validateTransaction,
 } from './financeUtils';
 import { FINANCE_RECEIPT_ACCEPT, isSupportedReceipt, MAX_RECEIPT_BYTES } from './financeReceiptUtils';
+import { analyzeWorkbookRows, buildImportTransactions, parseWorkbookFile } from './financeWorkbookImport';
+import { buildMonthlySeries, isPostedFinanceStatus } from './financeCorrectionUtils';
+import { getFinanceReadiness, OPEN_FINANCE_CONFIRMATIONS } from './financeSetupNotes';
+import FinanceTransactionDetail from './FinanceTransactionDetail';
 import { CrmSkeleton, useCrmToast } from '../crm/CrmUi';
 
 const EMPTY_ACCOUNT = { name: '', type: 'Bank', currency: DEFAULT_BASE_CURRENCY, openingBalance: '', openingDate: toDateInputValue(new Date()), notes: '' };
@@ -124,6 +138,9 @@ export default function FinancePage() {
   const [ledgerQuery, setLedgerQuery] = useState('');
   const [ledgerType, setLedgerType] = useState('');
   const [ledgerStatus, setLedgerStatus] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [selectedTx, setSelectedTx] = useState(null);
 
   const [accountForm, setAccountForm] = useState(EMPTY_ACCOUNT);
   const [policyForm, setPolicyForm] = useState(defaultPolicyForm());
@@ -203,7 +220,12 @@ export default function FinancePage() {
   }, [receiptFile]);
 
   const summary = useMemo(() => computeFinanceSummary({ accounts, funds, transactions, entries }), [accounts, funds, transactions, entries]);
+  const setupReadiness = useMemo(() => getFinanceReadiness({ accounts, funds, policies }), [accounts, funds, policies]);
   const netMovement = roundMoney((summary.cashIn || 0) - (summary.cashOut || 0) - (summary.fees || 0));
+  const monthlySeries = useMemo(() => buildMonthlySeries(transactions, { months: 6 }), [transactions]);
+  const maxMonthValue = Math.max(1, ...monthlySeries.flatMap((m) => [m.in, m.out + m.fees]));
+  const unreconciledCount = transactions.filter((tx) => tx.status === 'Posted').length;
+  const draftCount = transactions.filter((tx) => tx.status === 'Draft').length;
 
   const selectedPolicy = policies.find((p) => p.id === txForm.allocationPolicyId) || policies[0] || null;
   const allocationPreview = useMemo(() => {
@@ -221,19 +243,22 @@ export default function FinancePage() {
     return transactions.filter((tx) => {
       if (ledgerType && tx.type !== ledgerType) return false;
       if (ledgerStatus && tx.status !== ledgerStatus) return false;
+      if (dateFrom && String(tx.date || '') < dateFrom) return false;
+      if (dateTo && String(tx.date || '') > dateTo) return false;
       if (!q) return true;
-      const hay = [tx.reference, tx.description, tx.type, tx.status, accountName(tx.accountId), categoryName(tx.categoryId), tx.fundName, tx.fromFundId, tx.toFundId, tx.allocationPolicyName]
+      const hay = [tx.reference, tx.description, tx.type, tx.status, accountName(tx.accountId), categoryName(tx.categoryId), tx.fundId, tx.fromFundId, tx.toFundId, tx.allocationPolicyName, tx.notes]
         .filter(Boolean).join(' ').toLowerCase();
       return hay.includes(q);
     });
-  }, [transactions, ledgerQuery, ledgerType, ledgerStatus, accounts, categories]);
+  }, [transactions, ledgerQuery, ledgerType, ledgerStatus, dateFrom, dateTo, accounts, categories]);
 
   const filteredTotals = useMemo(() => {
-    const posted = filteredTransactions.filter((tx) => ['Posted', 'Reconciled'].includes(tx.status));
+    const posted = filteredTransactions.filter((tx) => isPostedFinanceStatus(tx.status));
     return {
       in: roundMoney(posted.filter((tx) => tx.type === 'Income').reduce((s, tx) => s + (Number(tx.baseAmount) || 0), 0)),
       out: roundMoney(posted.filter((tx) => tx.type === 'Expense').reduce((s, tx) => s + (Number(tx.baseAmount) || 0), 0)),
       fees: roundMoney(posted.reduce((s, tx) => s + (Number(tx.feeAmount) || 0), 0)),
+      count: filteredTransactions.length,
     };
   }, [filteredTransactions]);
 
@@ -490,6 +515,52 @@ export default function FinancePage() {
     }
   };
 
+  const selectedTxEntries = useMemo(() => selectedTx ? entries.filter((entry) => entry.transactionId === selectedTx.id) : [], [entries, selectedTx]);
+
+  const exportLedgerCsv = () => {
+    const rows = filteredTransactions.map((tx) => ({
+      date: tx.date || '',
+      reference: tx.reference || '',
+      description: tx.description || '',
+      type: tx.type || '',
+      status: tx.status || '',
+      account: accountName(tx.accountId),
+      fund: tx.type === 'Transfer' ? `${tx.fromFundId || ''} -> ${tx.toFundId || ''}` : (tx.fundId || tx.allocationPolicyName || ''),
+      amount: tx.baseAmount ?? '',
+      fee: tx.feeAmount ?? '',
+      currency: tx.currency || DEFAULT_BASE_CURRENCY,
+      notes: tx.notes || '',
+    }));
+    const header = Object.keys(rows[0] || { date: '', reference: '', description: '', type: '', status: '', account: '', fund: '', amount: '', fee: '', currency: '', notes: '' });
+    const escape = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+    const csv = [header.join(','), ...rows.map((row) => header.map((key) => escape(row[key])).join(','))].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `spenfel-ledger-${toDateInputValue(new Date())}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    notify(`Exported ${rows.length} ledger row(s).`, 'success');
+  };
+
+  const handlePostDraft = async (tx) => {
+    await postFinanceDraft(tx.id, auth.currentUser?.uid || null);
+    notify('Draft posted.', 'success');
+  };
+  const handleReconcile = async (tx, note) => {
+    await reconcileFinanceTransaction(tx.id, { notes: note }, auth.currentUser?.uid || null);
+    notify('Transaction marked as reconciled.', 'success');
+  };
+  const handleVoid = async (tx, reason) => {
+    await voidFinanceTransaction(tx.id, { reason }, auth.currentUser?.uid || null);
+    notify('Transaction voided. It remains in the audit trail.', 'success');
+  };
+  const handleCorrect = async (tx, values, reason) => {
+    await reverseAndReplaceFinanceTransaction(tx, values, { userId: auth.currentUser?.uid || null, policies, funds, reason });
+    notify('Reversal and replacement posted.', 'success');
+  };
+
   const maxFundAbs = Math.max(1, ...summary.fundBalances.map((f) => Math.abs(Number(f.balance) || 0)));
 
   return (
@@ -513,7 +584,7 @@ export default function FinancePage() {
           <article className="crm-stat-card finance-stat-card"><div className="crm-stat-card__icon finance-stat-card__icon--cash"><Wallet size={18} /></div><div><p>Total cash</p><strong>{formatMoney(summary.totalCash)}</strong><span className="finance-stat-card__meta">Across {accounts.length} account{accounts.length === 1 ? '' : 's'}</span></div></article>
           <article className="crm-stat-card finance-stat-card"><div className="crm-stat-card__icon finance-stat-card__icon--in"><ArrowDownLeft size={18} /></div><div><p>Cash in (posted)</p><strong>{formatMoney(summary.cashIn)}</strong><span className="finance-stat-card__meta">Income received</span></div></article>
           <article className="crm-stat-card finance-stat-card"><div className="crm-stat-card__icon finance-stat-card__icon--out"><ArrowUpRight size={18} /></div><div><p>Cash out (posted)</p><strong>{formatMoney(summary.cashOut)}</strong><span className="finance-stat-card__meta">Expenses recorded</span></div></article>
-          <article className="crm-stat-card finance-stat-card"><div className="crm-stat-card__icon finance-stat-card__icon--fee"><Banknote size={18} /></div><div><p>Fees / net movement</p><strong>{formatMoney(netMovement)}</strong><span className="finance-stat-card__meta">Fees: {formatMoney(summary.fees)} · {summary.postedCount} posted</span></div></article>
+          <article className="crm-stat-card finance-stat-card"><div className="crm-stat-card__icon finance-stat-card__icon--fee"><Banknote size={18} /></div><div><p>Fees / net movement</p><strong>{formatMoney(netMovement)}</strong><span className="finance-stat-card__meta">Fees: {formatMoney(summary.fees)} · {unreconciledCount} unreconciled · {draftCount} draft</span></div></article>
         </div>
       )}
 
@@ -535,6 +606,42 @@ export default function FinancePage() {
 
       {activeTab === 'overview' && (
         <div className="crm-dashboard-grid">
+          <section className="admin-card crm-detail-full">
+            <div className="admin-card__heading">
+              <div><p className="admin-kicker">FILTER</p><h2>Reporting period</h2></div>
+              {(dateFrom || dateTo) && <button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => { setDateFrom(''); setDateTo(''); }}>Clear dates</button>}
+            </div>
+            <div className="finance-ledger-toolbar" style={{ marginBottom: 0 }}>
+              <label className="finance-filter finance-filter--date"><CalendarDays size={14} /><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From date" /></label>
+              <label className="finance-filter finance-filter--date"><span>to</span><input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To date" /></label>
+              <span className="crm-muted">Date range also filters the ledger.</span>
+            </div>
+          </section>
+
+          <section className="admin-card crm-detail-full">
+            <div className="admin-card__heading">
+              <div><p className="admin-kicker">SETUP NOTES</p><h2>Before posting or importing</h2></div>
+              <button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => setActiveTab('setup')}><Settings2 size={14} /> Open setup</button>
+            </div>
+            <div className="finance-readiness">
+              {setupReadiness.map((item) => (
+                <div key={item.id} className={`finance-readiness__row${item.done ? ' is-done' : ''}`}>
+                  <span className="finance-readiness__icon">{item.done ? <Check size={14} /> : <AlertCircle size={14} />}</span>
+                  <div className="finance-readiness__meta"><strong>{item.label}</strong><span className="crm-muted">{item.hint}</span></div>
+                  <span className="finance-readiness__state">{item.done ? 'Ready' : 'Pending'}</span>
+                </div>
+              ))}
+              <div className="finance-readiness__notes">
+                <strong>Still need confirmation</strong>
+                <ul>
+                  {OPEN_FINANCE_CONFIRMATIONS.map((item) => (
+                    <li key={item.id}><b>{item.title}:</b> {item.detail}</li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          </section>
+
           <section className="admin-card">
             <div className="admin-card__heading">
               <div><p className="admin-kicker">FUNDS</p><h2>Fund balances</h2></div>
@@ -594,9 +701,29 @@ export default function FinancePage() {
             )}
           </section>
 
+          <section className="admin-card">
+            <div className="admin-card__heading">
+              <div><p className="admin-kicker">CASH FLOW</p><h2>Last 6 months</h2></div>
+              <span className="crm-muted">Posted only</span>
+            </div>
+            <div className="finance-month-chart" aria-label="Monthly cash flow chart">
+              {monthlySeries.map((month) => (
+                <div key={month.key} className="finance-month-row">
+                  <div className="finance-month-row__label"><strong>{month.label}</strong><span className={month.net < 0 ? 'finance-amount is-negative' : 'finance-amount is-positive'}>{formatMoney(month.net)}</span></div>
+                  <div className="finance-month-row__bars">
+                    <div className="finance-month-row__track" title={`In ${formatMoney(month.in)}`}><div className="finance-month-row__fill is-in" style={{ width: `${(month.in / maxMonthValue) * 100}%` }} /></div>
+                    <div className="finance-month-row__track" title={`Out ${formatMoney(month.out + month.fees)}`}><div className="finance-month-row__fill is-out" style={{ width: `${((month.out + month.fees) / maxMonthValue) * 100}%` }} /></div>
+                  </div>
+                  <div className="finance-month-row__meta"><span>In {formatMoney(month.in)}</span><span>Out {formatMoney(month.out + month.fees)}</span></div>
+                </div>
+              ))}
+            </div>
+            <div className="finance-chart-legend"><span><i className="is-in" /> Cash in</span><span><i className="is-out" /> Cash out + fees</span></div>
+          </section>
+
           <section className="admin-card crm-detail-full">
             <div className="admin-card__heading">
-              <div><p className="admin-kicker">RECENT ACTIVITY</p><h2>Latest transactions</h2></div>
+              <div><p className="admin-kicker">RECENT ACTIVITY</p><h2>Needs attention & latest transactions</h2></div>
               <button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => setActiveTab('ledger')}>View all</button>
             </div>
             {transactions.length === 0 ? (
@@ -604,21 +731,22 @@ export default function FinancePage() {
             ) : (
               <div className="admin-table-scroll">
                 <table className="admin-table finance-table">
-                  <thead><tr><th>Date</th><th>Details</th><th>Account</th><th>Type</th><th>Amount</th><th>Status</th></tr></thead>
+                  <thead><tr><th>Date</th><th>Details</th><th>Account</th><th>Type</th><th>Amount</th><th>Status</th><th></th></tr></thead>
                   <tbody>
                     {transactions.slice(0, 8).map((tx) => (
-                      <tr key={tx.id}>
+                      <tr key={tx.id} className="finance-row--clickable" onClick={() => setSelectedTx(tx)}>
                         <td>{formatDate(tx.date)}</td>
                         <td>
                           <div className="finance-ledger-details">
                             <strong>{tx.description || tx.reference || 'Transaction'}</strong>
-                            <span className="crm-muted">{[tx.reference, tx.allocationPolicyName ? `Policy: ${tx.allocationPolicyName}` : ''].filter(Boolean).join(' · ') || 'No reference'}</span>
+                            <span className="crm-muted">{[tx.reference, tx.reversalOf ? 'Reversal' : tx.replacesTransactionId ? 'Replacement' : '', tx.allocationPolicyName ? `Policy: ${tx.allocationPolicyName}` : ''].filter(Boolean).join(' · ') || 'No reference'}</span>
                           </div>
                         </td>
                         <td>{accountName(tx.accountId)}</td>
                         <td><span className={`crm-badge crm-badge--${typeTone(tx.type)}`}>{tx.type}</span></td>
                         <td className={tx.type === 'Expense' ? 'finance-amount is-negative' : tx.type === 'Income' ? 'finance-amount is-positive' : ''}>{amountPrefix(tx.type)}{formatMoney(tx.baseAmount, tx.currency || DEFAULT_BASE_CURRENCY)}</td>
                         <td><span className={`crm-badge crm-badge--${statusTone(tx.status)}`}>{tx.status}</span></td>
+                        <td><button type="button" className="admin-icon-button finance-row-action" aria-label="View transaction" onClick={(e) => { e.stopPropagation(); setSelectedTx(tx); }}><Eye size={15} /></button></td>
                       </tr>
                     ))}
                   </tbody>
@@ -658,12 +786,16 @@ export default function FinancePage() {
                 <option value="Void">Void</option>
               </select>
             </label>
-            {(ledgerQuery || ledgerType || ledgerStatus) && (
-              <button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => { setLedgerQuery(''); setLedgerType(''); setLedgerStatus(''); }}>Clear</button>
+            <label className="finance-filter finance-filter--date"><CalendarDays size={14} /><input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} aria-label="From date" /></label>
+            <label className="finance-filter finance-filter--date"><span>to</span><input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)} aria-label="To date" /></label>
+            {(ledgerQuery || ledgerType || ledgerStatus || dateFrom || dateTo) && (
+              <button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => { setLedgerQuery(''); setLedgerType(''); setLedgerStatus(''); setDateFrom(''); setDateTo(''); }}>Clear</button>
             )}
+            <button type="button" className="admin-button admin-button--quiet admin-button--small finance-ledger-export" onClick={exportLedgerCsv}><Download size={14} /> Export CSV</button>
           </div>
 
           <div className="finance-ledger-summary">
+            <span>Showing: <strong>{filteredTotals.count}</strong></span>
             <span>Cash in: <strong className="finance-amount is-positive">{formatMoney(filteredTotals.in)}</strong></span>
             <span>Cash out: <strong className="finance-amount is-negative">{formatMoney(filteredTotals.out)}</strong></span>
             <span>Fees: <strong>{formatMoney(filteredTotals.fees)}</strong></span>
@@ -674,16 +806,16 @@ export default function FinancePage() {
           ) : (
             <div className="admin-table-scroll">
               <table className="admin-table finance-table">
-                <thead><tr><th>Date</th><th>Reference</th><th>Description</th><th>Account</th><th>Fund / Allocation</th><th>Type</th><th>Amount</th><th>Fee</th><th>Status</th></tr></thead>
+                <thead><tr><th>Date</th><th>Reference</th><th>Description</th><th>Account</th><th>Fund / Allocation</th><th>Type</th><th>Amount</th><th>Fee</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                   {filteredTransactions.map((tx) => (
-                    <tr key={tx.id}>
+                    <tr key={tx.id} className="finance-row--clickable" onClick={() => setSelectedTx(tx)}>
                       <td className="finance-date-cell">{formatDate(tx.date)}</td>
                       <td>{tx.reference || <span className="crm-muted">—</span>}</td>
                       <td>
                         <div className="finance-ledger-details">
                           <strong>{tx.description || '—'}</strong>
-                          {tx.notes ? <span className="crm-muted">{tx.notes}</span> : null}
+                          <span className="crm-muted">{[tx.notes, tx.reversalOf ? 'Reversal' : tx.replacesTransactionId ? 'Replacement' : ''].filter(Boolean).join(' · ') || ' '}</span>
                         </div>
                       </td>
                       <td>{accountName(tx.accountId)}</td>
@@ -700,6 +832,7 @@ export default function FinancePage() {
                       </td>
                       <td>{tx.feeAmount != null ? formatMoney(tx.feeAmount, tx.currency || DEFAULT_BASE_CURRENCY) : <span className="crm-muted">—</span>}</td>
                       <td><span className={`crm-badge crm-badge--${statusTone(tx.status)}`}>{tx.status}</span></td>
+                      <td><button type="button" className="admin-icon-button finance-row-action" aria-label="View transaction" onClick={(e) => { e.stopPropagation(); setSelectedTx(tx); }}><Eye size={15} /></button></td>
                     </tr>
                   ))}
                 </tbody>
@@ -1087,6 +1220,22 @@ export default function FinancePage() {
             </div>
           </section>
         </div>
+      )}
+
+      {selectedTx && (
+        <FinanceTransactionDetail
+          transaction={selectedTx}
+          entries={selectedTxEntries}
+          accounts={accounts}
+          categories={categories}
+          funds={funds}
+          policies={policies}
+          onClose={() => setSelectedTx(null)}
+          onPost={handlePostDraft}
+          onReconcile={handleReconcile}
+          onVoid={handleVoid}
+          onCorrect={handleCorrect}
+        />
       )}
     </div>
   );

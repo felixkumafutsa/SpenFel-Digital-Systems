@@ -17,6 +17,7 @@ import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from 'firebas
 import { db as appDb, storage as appStorage } from '../../firebase';
 import { DEFAULT_BASE_CURRENCY, DEFAULT_CATEGORIES, DEFAULT_FUNDS } from './financeConstants';
 import { computeFundShares, normalizeText, roundMoney, sum, toDateInputValue } from './financeUtils';
+import { buildReversalEntries, isPostedFinanceStatus } from './financeCorrectionUtils';
 
 export const FINANCE_ACCOUNTS_COLLECTION = 'financeAccounts';
 export const FINANCE_FUNDS_COLLECTION = 'financeFunds';
@@ -280,10 +281,64 @@ export async function deleteFinanceReceipt(path) {
   }
 }
 
+function buildTransactionHeader(values, { userId, policy = null, attachment = null, extraFields = {} } = {}) {
+  const type = normalizeText(values.type) || 'Income';
+  const amount = roundMoney(Number(values.amount) || 0);
+  return {
+    date: toDateInputValue(values.date),
+    reference: normalizeText(values.reference),
+    description: normalizeText(values.description),
+    type,
+    status: normalizeText(values.status) || 'Posted',
+    currency: normalizeText(values.currency) || DEFAULT_BASE_CURRENCY,
+    exchangeRate: values.exchangeRate === '' || values.exchangeRate == null ? null : Number(values.exchangeRate),
+    baseAmount: amount,
+    accountId: values.accountId,
+    categoryId: values.categoryId || null,
+    projectId: values.projectId || null,
+    leadId: values.leadId || null,
+    allocationPolicyId: values.allocationPolicyId || null,
+    allocationPolicyName: policy?.name || values.allocationPolicyName || null,
+    allocationSnapshot: type === 'Income' ? computeFundShares(amount, policy?.allocations || []) : null,
+    feeAmount: values.feeAmount === '' || values.feeAmount == null ? null : Number(values.feeAmount),
+    fundId: values.fundId || null,
+    fromFundId: values.fromFundId || null,
+    toFundId: values.toFundId || null,
+    receiptRefs: normalizeText(values.receiptRefs || values.reference),
+    notes: normalizeText(values.notes),
+    source: normalizeText(values.source) || 'manual',
+    attachment,
+    attachmentName: attachment?.name || '',
+    attachmentUrl: attachment?.url || '',
+    extraction: values.extraction || null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    createdBy: userId || null,
+    updatedBy: userId || null,
+    ...extraFields,
+  };
+}
+
+function writeTransactionSet(tx, { headerRef, header, entries, values, userId }) {
+  tx.set(headerRef, header);
+  entries.forEach((entry) => {
+    const entryRef = doc(collection(financeDb, FINANCE_ENTRIES_COLLECTION));
+    tx.set(entryRef, {
+      transactionId: headerRef.id,
+      date: toDateInputValue(values.date),
+      type: header.type,
+      status: header.status,
+      ...entry,
+      createdAt: serverTimestamp(),
+      createdBy: userId || null,
+    });
+  });
+}
+
 export async function createFinanceTransaction(values, userId, { policies = [], funds = [] } = {}) {
   const type = normalizeText(values.type) || 'Income';
   const amount = roundMoney(Number(values.amount) || 0);
-  const policy = policies.find((item) => item.id === values.allocationPolicyId) || null;
+  const policy = (Array.isArray(policies) ? policies : []).find((item) => item.id === values.allocationPolicyId) || null;
   const entries = buildTransactionEntries({
     type,
     amount,
@@ -309,64 +364,157 @@ export async function createFinanceTransaction(values, userId, { policies = [], 
   } : null;
 
   const txRef = doc(collection(financeDb, FINANCE_TRANSACTIONS_COLLECTION));
-  const entryRefs = entries.map(() => doc(collection(financeDb, FINANCE_ENTRIES_COLLECTION)));
-
-  await runTransaction(financeDb, async (tx) => {
-    tx.set(txRef, {
-      date: toDateInputValue(values.date),
-      reference: normalizeText(values.reference),
-      description: normalizeText(values.description),
-      type,
-      status: normalizeText(values.status) || 'Posted',
-      currency: normalizeText(values.currency) || DEFAULT_BASE_CURRENCY,
-      exchangeRate: values.exchangeRate === '' || values.exchangeRate == null ? null : Number(values.exchangeRate),
-      baseAmount: amount,
-      accountId: values.accountId,
-      categoryId: values.categoryId || null,
-      projectId: values.projectId || null,
-      leadId: values.leadId || null,
-      allocationPolicyId: values.allocationPolicyId || null,
-      allocationPolicyName: policy?.name || null,
-      allocationSnapshot: type === 'Income' ? computeFundShares(amount, policy?.allocations || []) : null,
-      feeAmount: values.feeAmount === '' || values.feeAmount == null ? null : Number(values.feeAmount),
-      fundId: values.fundId || null,
-      fromFundId: values.fromFundId || null,
-      toFundId: values.toFundId || null,
-      receiptRefs: normalizeText(values.receiptRefs),
-      notes: normalizeText(values.notes),
-      source: normalizeText(values.source) || 'manual',
-      attachment,
-      attachmentName: attachment?.name || '',
-      attachmentUrl: attachment?.url || '',
-      extraction: values.extraction || null,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-      createdBy: userId || null,
-      updatedBy: userId || null,
-    });
-
-    entryRefs.forEach((entryRef, index) => {
-      const entry = entries[index];
-      tx.set(entryRef, {
-        transactionId: txRef.id,
-        date: toDateInputValue(values.date),
-        type,
-        status: normalizeText(values.status) || 'Posted',
-        ...entry,
-        createdAt: serverTimestamp(),
-        createdBy: userId || null,
-      });
-    });
-  });
+  const header = buildTransactionHeader(values, { userId, policy, attachment });
+  await runTransaction(financeDb, (tx) => writeTransactionSet(tx, { headerRef: txRef, header, entries, values, userId }));
 
   // funds param reserved for future validation; keep signature stable
   void funds;
   return txRef.id;
 }
 
+export async function postFinanceDraft(txId, userId) {
+  const ref = doc(financeDb, FINANCE_TRANSACTIONS_COLLECTION, txId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error('Transaction not found.');
+  if (snap.data().status !== 'Draft') throw new Error('Only draft transactions can be posted.');
+  await updateDoc(ref, { status: 'Posted', updatedAt: serverTimestamp(), updatedBy: userId || null });
+  return ref.id;
+}
+
+export async function reconcileFinanceTransaction(txId, { notes = '', reconciledAt = '' } = {}, userId) {
+  const ref = doc(financeDb, FINANCE_TRANSACTIONS_COLLECTION, txId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error('Transaction not found.');
+  if (!isPostedFinanceStatus(snap.data().status)) throw new Error('Only posted transactions can be reconciled.');
+  await updateDoc(ref, {
+    status: 'Reconciled',
+    reconciledAt: reconciledAt || toDateInputValue(new Date()),
+    reconciledBy: userId || null,
+    notes: normalizeText(notes) || normalizeText(snap.data().notes),
+    updatedAt: serverTimestamp(),
+    updatedBy: userId || null,
+  });
+  return ref.id;
+}
+
+export async function voidFinanceTransaction(txId, { reason = '' } = {}, userId) {
+  const normalizedReason = normalizeText(reason);
+  if (!normalizedReason) throw new Error('A reason is required to void a transaction.');
+  const ref = doc(financeDb, FINANCE_TRANSACTIONS_COLLECTION, txId);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) throw new Error('Transaction not found.');
+  if (!isPostedFinanceStatus(snap.data().status)) throw new Error('Only posted transactions can be voided.');
+  const previous = normalizeText(snap.data().notes);
+  await updateDoc(ref, {
+    status: 'Void',
+    notes: `${previous ? `${previous} · ` : ''}Voided: ${normalizedReason}`.slice(0, 2000),
+    updatedAt: serverTimestamp(),
+    updatedBy: userId || null,
+  });
+  return ref.id;
+}
+
+/** Corrects a posted transaction atomically: voids the original, writes a reversal and a replacement. */
+export async function reverseAndReplaceFinanceTransaction(original, replacementValues, { userId, policies = [], funds = [], reason = '' } = {}) {
+  if (!original?.id) throw new Error('Original transaction is required.');
+  if (!isPostedFinanceStatus(original.status)) throw new Error('Only posted transactions can be corrected.');
+  if (normalizeText(original.reversalOf) || normalizeText(original.replacesTransactionId)) {
+    throw new Error('Reversals and replacements cannot be corrected again.');
+  }
+  const entriesSnap = await getDocs(query(
+    collection(financeDb, FINANCE_ENTRIES_COLLECTION),
+    where('transactionId', '==', original.id),
+  ));
+  const reversalEntries = buildReversalEntries(entriesSnap.docs.map(mapDoc), {
+    reference: original.reference,
+    description: original.description,
+  });
+  if (!reversalEntries.length) throw new Error('The original transaction has no ledger entries to reverse.');
+
+  const correctionDate = toDateInputValue(new Date());
+  const sourceType = normalizeText(replacementValues.type) || original.type || 'Expense';
+  const policyList = Array.isArray(policies) ? policies : [];
+  const policy = sourceType === 'Income'
+    ? (policyList.find((item) => item.id === replacementValues.allocationPolicyId) || policyList[0] || null)
+    : null;
+  const replacementEntries = buildTransactionEntries({
+    type: sourceType,
+    amount: roundMoney(Number(replacementValues.amount) || 0),
+    accountId: replacementValues.accountId || original.accountId,
+    fundId: replacementValues.fundId || original.fundId,
+    fromFundId: replacementValues.fromFundId || original.fromFundId,
+    toFundId: replacementValues.toFundId || original.toFundId,
+    categoryId: replacementValues.categoryId || null,
+    policy,
+    description: normalizeText(replacementValues.description),
+    feeAmount: replacementValues.feeAmount,
+    feeFundId: replacementValues.feeFundId || replacementValues.fundId || original.fundId,
+  });
+
+  const reversalValues = {
+    date: correctionDate,
+    reference: `REV-${normalizeText(original.reference) || original.id}`.slice(0, 120),
+    description: `Reversal of ${normalizeText(original.description) || normalizeText(original.reference) || original.id}`,
+    type: 'Adjustment',
+    status: 'Posted',
+    currency: original.currency || DEFAULT_BASE_CURRENCY,
+    baseAmount: roundMoney(original.baseAmount || 0),
+    feeAmount: original.feeAmount || null,
+    accountId: original.accountId,
+    notes: `Reversal of ${original.id}${reason ? `. Reason: ${reason}` : ''}`,
+    source: 'reversal',
+  };
+  const correctedValues = {
+    ...replacementValues,
+    type: sourceType,
+    date: replacementValues.date || correctionDate,
+    status: 'Posted',
+    reference: normalizeText(replacementValues.reference) || normalizeText(original.reference),
+    accountId: replacementValues.accountId || original.accountId,
+    allocationPolicyId: policy?.id || replacementValues.allocationPolicyId || null,
+    source: 'replacement',
+    notes: [
+      normalizeText(replacementValues.notes),
+      `Replaces ${original.id}${reason ? `. Reason: ${reason}` : ''}`,
+    ].filter(Boolean).join(' · '),
+  };
+
+  const originalRef = doc(financeDb, FINANCE_TRANSACTIONS_COLLECTION, original.id);
+  const reversalRef = doc(collection(financeDb, FINANCE_TRANSACTIONS_COLLECTION));
+  const replacementRef = doc(collection(financeDb, FINANCE_TRANSACTIONS_COLLECTION));
+  const previousNotes = normalizeText(original.notes);
+  await runTransaction(financeDb, async (tx) => {
+    tx.update(originalRef, {
+      status: 'Void',
+      notes: `${previousNotes ? `${previousNotes} · ` : ''}Corrected by ${reversalRef.id} and ${replacementRef.id}${reason ? `. Reason: ${reason}` : ''}`.slice(0, 2000),
+      updatedAt: serverTimestamp(),
+      updatedBy: userId || null,
+    });
+    writeTransactionSet(tx, {
+      headerRef: reversalRef,
+      header: buildTransactionHeader(reversalValues, { userId, extraFields: { reversalOf: original.id, correctionReason: normalizeText(reason) } }),
+      entries: reversalEntries,
+      values: reversalValues,
+      userId,
+    });
+    writeTransactionSet(tx, {
+      headerRef: replacementRef,
+      header: buildTransactionHeader(correctedValues, { userId, policy, extraFields: { replacesTransactionId: original.id, correctionReason: normalizeText(reason) } }),
+      entries: replacementEntries,
+      values: correctedValues,
+      userId,
+    });
+  });
+
+  void funds;
+  return { reversalId: reversalRef.id, replacementId: replacementRef.id };
+}
+
 export function computeFinanceSummary({ accounts = [], funds = [], transactions = [], entries = [] }) {
-  const postedEntries = entries.filter((entry) => ['Posted', 'Reconciled'].includes(entry.status));
-  const postedTx = transactions.filter((tx) => ['Posted', 'Reconciled'].includes(tx.status));
+  const postedTx = transactions.filter((tx) => isPostedFinanceStatus(tx.status));
+  const postedTxIds = new Set(postedTx.map((tx) => tx.id));
+  // Journal lines are immutable; their parent transaction status is authoritative.
+  const postedEntries = entries.filter((entry) => postedTxIds.has(entry.transactionId));
 
   const accountBalances = accounts.map((account) => {
     const opening = Number(account.openingBalance) || 0;

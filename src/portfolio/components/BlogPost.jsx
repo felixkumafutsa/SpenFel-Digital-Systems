@@ -3,6 +3,8 @@ import { motion } from 'framer-motion';
 import { useParams, Link } from 'react-router-dom';
 import { FaCalendarAlt, FaUser, FaClock, FaTag, FaArrowLeft, FaShareAlt, FaBookmark } from 'react-icons/fa';
 import { blogAPI } from '../data/blogData';
+import Seo, { SITE_URL } from '../../seo/Seo';
+import { getBlogSeo, getStaticSeo } from '../../seo/seoContent';
 
 const BlogPost = () => {
   const { slug } = useParams();
@@ -10,6 +12,8 @@ const BlogPost = () => {
   const [relatedPosts, setRelatedPosts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const blogSeo = getBlogSeo(post, SITE_URL);
+  const blogIndexSeo = getStaticSeo('/portfolio/blog', SITE_URL);
 
   useEffect(() => {
     const loadPost = async () => {
@@ -68,6 +72,7 @@ const BlogPost = () => {
   if (loading) {
     return (
       <section className="py-20 min-h-screen">
+        {blogIndexSeo && <Seo {...blogIndexSeo} />}
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="animate-pulse">
             <div className="h-8 bg-gray-700 rounded w-3/4 mb-8"></div>
@@ -86,6 +91,12 @@ const BlogPost = () => {
   if (error || !post) {
     return (
       <section className="py-20 min-h-screen">
+        <Seo
+          title="Post not found"
+          description="The requested SpenFel blog post could not be found."
+          path="/portfolio/blog"
+          noindex
+        />
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
           <div className="bg-glass-gradient backdrop-blur-3xl border border-white/20 rounded-2xl p-8">
             <h1 className="text-3xl font-bold text-white mb-4">
@@ -95,7 +106,7 @@ const BlogPost = () => {
               The blog post you're looking for doesn't exist or has been removed.
             </p>
             <Link
-              to="/blog"
+              to="/portfolio/blog"
               className="inline-flex items-center gap-2 px-6 py-3 bg-primary text-white rounded-lg hover:bg-primary/80 transition-colors duration-200"
             >
               <FaArrowLeft />
@@ -109,6 +120,7 @@ const BlogPost = () => {
 
   return (
     <section className="py-20 min-h-screen">
+      {blogSeo && <Seo {...blogSeo} />}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Back to Blog */}
         <motion.div
@@ -117,7 +129,7 @@ const BlogPost = () => {
           className="mb-8"
         >
           <Link
-            to="/blog"
+            to="/portfolio/blog"
             className="inline-flex items-center gap-2 text-gray-300 hover:text-white transition-colors duration-200"
           >
             <FaArrowLeft />
@@ -232,7 +244,7 @@ const BlogPost = () => {
                   transition={{ duration: 0.6, delay: index * 0.1 }}
                   className="bg-glass-gradient backdrop-blur-3xl border border-white/20 rounded-xl overflow-hidden hover:bg-white/10 transition-all duration-300"
                 >
-                  <Link to={`/blog/${relatedPost.slug}`} className="block">
+                  <Link to={`/portfolio/blog/${relatedPost.slug}`} className="block">
                     <div className="relative h-32 overflow-hidden">
                       <img
                         src={relatedPost.featuredImage}

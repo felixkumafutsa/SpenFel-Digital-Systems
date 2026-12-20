@@ -223,7 +223,10 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
         </section>
 
         <section className="admin-card crm-detail-full">
-          <div className="admin-card__heading"><div><p className="admin-kicker">NOTES</p><h2>General notes</h2></div></div>
+          <div className="admin-card__heading">
+            <div><p className="admin-kicker">NOTES</p><h2>General notes</h2></div>
+            <button type="button" className="admin-button admin-button--quiet admin-button--small" onClick={() => setShowFollowUp(true)}><Pencil size={14} /> Edit</button>
+          </div>
           <p className="crm-notes">{lead.generalNotes || 'No general notes yet.'}</p>
         </section>
 

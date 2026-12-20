@@ -4,6 +4,7 @@ import { AlertCircle, Briefcase, Plus, RefreshCw, Search } from 'lucide-react';
 import { subscribeDeliveryProjects } from './projectService';
 import { DELIVERY_PROJECT_STATUSES } from './projectConstants';
 import { formatDate, formatMoneyOrDash } from './projectUtils';
+import { getTsogoloReadiness } from '../finance/financeSetupNotes';
 import ProjectForm from './ProjectForm';
 import { CrmSkeleton, useCrmToast } from '../crm/CrmUi';
 
@@ -36,6 +37,8 @@ export default function ProjectsPage() {
     });
   }, [state.records, queryText, statusFilter]);
 
+  const tsogoloReadiness = useMemo(() => getTsogoloReadiness(state.records), [state.records]);
+
   return (
     <>
       <div className="admin-page-heading">
@@ -51,6 +54,20 @@ export default function ProjectsPage() {
       </div>
 
       {state.error && <div className="admin-alert admin-alert--error" role="alert"><AlertCircle size={17} />{state.error}</div>}
+
+      <section className="admin-card">
+        <div className="admin-card__heading">
+          <div><p className="admin-kicker">SETUP NOTE</p><h2>Tsogolo Lathu Foundation</h2></div>
+          <span className={`crm-badge crm-badge--${tsogoloReadiness.exists && tsogoloReadiness.missing.length === 0 ? 'active' : 'new'}`}>
+            {tsogoloReadiness.exists ? (tsogoloReadiness.missing.length ? 'Incomplete' : 'Ready') : 'Not created'}
+          </span>
+        </div>
+        <p className="crm-muted">{tsogoloReadiness.note}</p>
+        <div className="project-readiness">
+          {tsogoloReadiness.missing.map((label) => <span key={label} className="project-readiness__chip">{label}</span>)}
+          {tsogoloReadiness.missing.length === 0 && <span className="project-readiness__chip is-done">All confirmed fields captured</span>}
+        </div>
+      </section>
 
       <section className="admin-card">
         <div className="crm-toolbar">

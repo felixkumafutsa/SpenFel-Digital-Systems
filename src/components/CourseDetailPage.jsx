@@ -31,6 +31,8 @@ import { db } from '../firebase';
 import { defaultCourses, courseCategories } from '../data/coursesData';
 import CourseEnquiryModal from './CourseEnquiryModal';
 import useCardReveal from './useCardReveal';
+import Seo, { SITE_URL } from '../seo/Seo';
+import { getCourseSeo } from '../seo/seoContent';
 
 const categoryIcons = {
   'digital-productivity-workplace-skills': Laptop,
@@ -82,18 +84,15 @@ export default function CourseDetailPage() {
     };
   }, [slug]);
 
-  // Update Page Title
-  useEffect(() => {
-    if (course) {
-      document.title = `${course.title} | SpenFel Digital Skills Lab`;
-    } else {
-      document.title = 'Course Details | SpenFel Digital Skills Lab';
-    }
-  }, [course]);
-
   if (!course && !loading) {
     return (
       <div className="sds-site sds-skills-page" style={{ minHeight: '70vh', padding: '120px 0 60px' }}>
+        <Seo
+          title="Course not found"
+          description="The requested SpenFel Digital Skills Lab course could not be found."
+          path={`/skills-lab/courses/${slug || ''}`}
+          noindex
+        />
         <div className="sds-container" style={{ textAlign: 'center', maxWidth: '640px' }}>
           <HelpCircle size={48} style={{ color: '#2563eb', margin: '0 auto 16px' }} />
           <h1 style={{ fontSize: '28px', color: '#0f172a', marginBottom: '12px' }}>Course Not Found</h1>
@@ -113,6 +112,7 @@ export default function CourseDetailPage() {
   const relatedCourses = defaultCourses
     .filter((c) => c.categoryId === course?.categoryId && c.slug !== course?.slug)
     .slice(0, 3);
+  const courseSeo = getCourseSeo(course, SITE_URL);
 
   const getWhatsAppUrl = () => {
     if (!course) return '#';
@@ -124,6 +124,7 @@ export default function CourseDetailPage() {
 
   return (
     <div className="sds-site sds-skills-page sds-course-detail-view" ref={revealRef}>
+      {courseSeo && <Seo {...courseSeo} />}
       {/* Top Skills Ribbon */}
       <div className="sds-skills-ribbon" role="region" aria-label="Skills Lab Division">
         <div className="sds-container sds-skills-ribbon__inner">

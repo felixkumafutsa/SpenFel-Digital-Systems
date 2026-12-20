@@ -9,6 +9,7 @@ export default function FollowUpQuickEdit({ lead, onClose, onSaved }) {
   const [values, setValues] = useState({
     nextAction: lead?.nextAction || '',
     nextFollowUpDate: toDateInputValue(lead?.nextFollowUpDate),
+    generalNotes: lead?.generalNotes || '',
   });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -53,7 +54,7 @@ export default function FollowUpQuickEdit({ lead, onClose, onSaved }) {
         <div className="admin-dialog__heading">
           <div>
             <p className="admin-kicker">FOLLOW-UP</p>
-            <h2 id="crm-followup-edit-title">Update next action</h2>
+            <h2 id="crm-followup-edit-title">Update follow-up and notes</h2>
           </div>
           <button type="button" className="admin-icon-button" aria-label="Close follow-up form" onClick={onClose} disabled={saving}><X size={19} /></button>
         </div>
@@ -65,6 +66,10 @@ export default function FollowUpQuickEdit({ lead, onClose, onSaved }) {
           <label className="admin-field">
             <span>Next action</span>
             <input data-dialog-autofocus value={values.nextAction} maxLength={240} onChange={(e) => setField('nextAction', e.target.value)} placeholder="Call to discuss the proposal" autoFocus />
+          </label>
+          <label className="admin-field">
+            <span>General notes</span>
+            <textarea rows={4} maxLength={4000} value={values.generalNotes} onChange={(e) => setField('generalNotes', e.target.value)} placeholder="Context, decisions, or what was agreed" />
           </label>
           <div className="admin-field">
             <span>Next follow-up date</span>
@@ -88,7 +93,7 @@ export default function FollowUpQuickEdit({ lead, onClose, onSaved }) {
               )}
             </div>
           </div>
-          <p className="crm-followup-edit__hint">Saving records a follow-up entry in the lead's engagement history.</p>
+          <p className="crm-followup-edit__hint">Saving records the changes in the lead's engagement history.</p>
           <div className="admin-dialog__actions">
             <button type="button" className="admin-button admin-button--quiet" onClick={onClose} disabled={saving}>Cancel</button>
             <button type="submit" className="admin-button admin-button--primary" disabled={saving}>

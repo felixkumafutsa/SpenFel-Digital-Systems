@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { FaCalendarAlt, FaUser, FaClock, FaTag, FaSearch, FaFilter, FaArrowRight, FaChevronLeft, FaChevronRight } from 'react-icons/fa';
 import { blogAPI } from '../data/blogData';
+import Seo, { SITE_URL } from '../../seo/Seo';
+import { getStaticSeo } from '../../seo/seoContent';
 
 const Blog = () => {
   const [posts, setPosts] = useState([]);
@@ -76,6 +78,7 @@ const Blog = () => {
 
   return (
     <section id="blog" className="py-20 relative">
+      <Seo {...getStaticSeo('/portfolio/blog', SITE_URL)} />
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <motion.div
@@ -266,7 +269,7 @@ const Blog = () => {
                 {/* Read More Button */}
                 <div className="px-6 pb-6">
                   <a
-                    href={`/blog/${post.slug}`}
+                    href={`/portfolio/blog/${post.slug}`}
                     className="inline-flex items-center gap-2 text-primary hover:text-primary/80 font-medium transition-colors duration-200"
                   >
                     Read More

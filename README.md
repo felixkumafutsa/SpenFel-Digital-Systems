@@ -55,11 +55,24 @@ The built files will be in the `dist` directory.
 Import this repository in Vercel and use the following project settings:
 
 - **Framework Preset**: Vite
-- **Build Command**: `npm run build`
+- **Build Command**: `npm run build:seo`
 - **Output Directory**: `dist`
 - **Install Command**: `npm install`
 
-The `vercel.json` rewrite supports direct visits and refreshes on client-side routes such as `/portfolio/blog`. Configure the Firebase environment variables below in Vercel to enable admin, newsletter storage, managed content, and analytics.
+The `vercel.json` rewrite supports direct visits and refreshes on unmatched client-side routes. Public routes are prerendered during `npm run build:seo`, so crawlers receive route-specific HTML without waiting for JavaScript. Configure the environment variables below in Vercel to enable admin, newsletter storage, managed content, and analytics.
+
+## SEO
+
+Public SEO is generated from the route and content data:
+
+- `VITE_SITE_URL` sets the canonical domain used by canonical tags, Open Graph images, `sitemap.xml`, and `robots.txt`. Set it in `.env.local` and in Vercel. If omitted, the production Vercel domain is used.
+- `npm run build:seo` runs the normal Vite build, generates `dist/sitemap.xml` and `dist/robots.txt`, then prerenders every public route into `dist/<route>/index.html`.
+- `npm run generate:sitemap` and `npm run prerender` can be run separately when debugging.
+- Prerendering uses `puppeteer-core` and a system Chrome/Chromium binary. Set `CHROME_PATH` in the build environment if the binary is not at a standard Linux path.
+- Canonical routes are `/stem-robotics-education`, `/skills-lab`, `/skills-lab/courses/:slug`, `/portfolio`, `/portfolio/blog`, and `/portfolio/blog/:slug`. Old `/training`, `/digital-skills-lab`, and `/blog` URLs redirect to their canonical equivalents.
+- Admin routes are `noindex,nofollow` both in metadata and via `X-Robots-Tag`.
+
+After deployment, submit `https://<your-domain>/sitemap.xml` to Google Search Console and Bing Webmaster Tools.
 
 ## Firebase admin and managed content
 

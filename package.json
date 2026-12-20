@@ -7,6 +7,9 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:seo": "npm run build && node scripts/generateSeoFiles.mjs && node scripts/prerender.mjs",
+    "generate:sitemap": "node scripts/generateSeoFiles.mjs",
+    "prerender": "node scripts/prerender.mjs",
     "preview": "vite preview",
     "emulators": "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH npx --yes firebase-tools@13.35.1 emulators:start --only auth,firestore,storage",
     "dev:emulator": "VITE_FIREBASE_USE_EMULATORS=true vite",
@@ -38,6 +41,7 @@
     "@vitejs/plugin-react": "^4.2.0",
     "autoprefixer": "^10.4.16",
     "postcss": "^8.4.31",
+    "puppeteer-core": "^26.3.0",
     "tailwindcss": "^3.3.5",
     "vite": "^5.0.0"
   }
