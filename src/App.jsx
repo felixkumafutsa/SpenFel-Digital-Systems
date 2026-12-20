@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, useParams, Navigate } from 'react-router-dom';
 import { recordPageView } from './analytics';
+import Seo, { SITE_URL } from './seo/Seo';
+import { getCorporateSeo, getStaticSeo } from './seo/seoContent';
 import Hero from './components/Hero';
 import About from './components/About';
 import Services from './components/Services';
@@ -40,6 +42,7 @@ function AnalyticsTracker() {
 
 function CorporateSite({ page = 'home' }) {
   const { pathname, hash } = useLocation();
+  const seo = getCorporateSeo(page, SITE_URL);
   const [activeModal, setActiveModal] = useState(null);
   const activeModalRef = useRef(activeModal);
   activeModalRef.current = activeModal;
@@ -74,6 +77,7 @@ function CorporateSite({ page = 'home' }) {
 
   return (
     <div className="sds-site">
+      {seo && <Seo {...seo} />}
       <Navigation onGetStarted={handleGetStarted} />
       <RegistrationModal isOpen={activeModal === 'project'} onClose={handleModalClose} />
       <NewsletterModal isOpen={activeModal === 'newsletter'} onClose={handleModalClose} />
@@ -108,6 +112,8 @@ function CorporateSite({ page = 'home' }) {
 
 function PortfolioSite() {
   const location = useLocation();
+  const isBlogRoute = /^\/portfolio\/blog(\/|$)/.test(location.pathname);
+  const portfolioSeo = getStaticSeo('/portfolio', SITE_URL);
 
   useEffect(() => {
     if (/^\/portfolio\/?$/.test(location.pathname) && location.hash) {
@@ -121,11 +127,17 @@ function PortfolioSite() {
   }, [location]);
 
   if (/^\/portfolio\/?$/.test(location.pathname)) {
-    return <ProfileSheet />;
+    return (
+      <>
+        {portfolioSeo && <Seo {...portfolioSeo} />}
+        <ProfileSheet />
+      </>
+    );
   }
 
   return (
     <div className="min-h-screen bg-dark flex flex-col">
+      {!isBlogRoute && portfolioSeo && <Seo {...portfolioSeo} />}
       <PortfolioNav />
       <main className="flex-grow">
         <Routes>
@@ -135,6 +147,31 @@ function PortfolioSite() {
       </main>
       <PortfolioFooter />
     </div>
+  );
+}
+
+function CourseRedirect() {
+  const { slug } = useParams();
+  return <Navigate to={`/skills-lab/courses/${slug}`} replace />;
+}
+
+function BlogRedirect() {
+  const { slug } = useParams();
+  return <Navigate to={slug ? `/portfolio/blog/${slug}` : '/portfolio/blog'} replace />;
+}
+
+function AdminRoute() {
+  const { pathname } = useLocation();
+  return (
+    <>
+      <Seo
+        title="Admin workspace"
+        description="Private administration area for SpenFel Digital Systems."
+        path={pathname}
+        noindex
+      />
+      <AdminApp />
+    </>
   );
 }
 
@@ -149,11 +186,13 @@ function App() {
         <Route path="/partnerships" element={<CorporateSite page="partnerships" />} />
         <Route path="/skills-lab" element={<CorporateSite page="skills-lab" />} />
         <Route path="/skills-lab/courses/:slug" element={<CorporateSite page="course-detail" />} />
-        <Route path="/training" element={<CorporateSite page="training" />} />
-        <Route path="/training/courses/:slug" element={<CorporateSite page="course-detail" />} />
-        <Route path="/digital-skills-lab" element={<CorporateSite page="skills-lab" />} />
+        <Route path="/training" element={<Navigate to="/skills-lab" replace />} />
+        <Route path="/training/courses/:slug" element={<CourseRedirect />} />
+        <Route path="/digital-skills-lab" element={<Navigate to="/skills-lab" replace />} />
+        <Route path="/blog" element={<Navigate to="/portfolio/blog" replace />} />
+        <Route path="/blog/:slug" element={<BlogRedirect />} />
         <Route path="/portfolio/*" element={<PortfolioSite />} />
-        <Route path="/admin/*" element={<AdminApp />} />
+        <Route path="/admin/*" element={<AdminRoute />} />
       </Routes>
     </Router>
   );

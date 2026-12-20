@@ -7,18 +7,33 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:seo": "npm run build && node scripts/generateSeoFiles.mjs && node scripts/prerender.mjs",
+    "generate:sitemap": "node scripts/generateSeoFiles.mjs",
+    "prerender": "node scripts/prerender.mjs",
     "preview": "vite preview",
-    "seed:courses": "node scripts/seedCourses.js"
+    "emulators": "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH npx --yes firebase-tools@13.35.1 emulators:start --only auth,firestore,storage",
+    "dev:emulator": "VITE_FIREBASE_USE_EMULATORS=true vite",
+    "seed:courses": "node scripts/seedCourses.js",
+    "seed:crm": "node --import ./scripts/esm-resolve-extension.mjs scripts/seedCrmEmulator.mjs",
+    "seed:crm:samples": "node --import ./scripts/esm-resolve-extension.mjs scripts/seedCrmEmulator.mjs --samples",
+    "test:crm": "node --import ./scripts/esm-resolve-extension.mjs --test scripts/tests/*.test.js",
+    "test:crm:rules": "node --import ./scripts/esm-resolve-extension.mjs scripts/testCrmRules.mjs",
+    "test:finance:rules": "node --import ./scripts/esm-resolve-extension.mjs scripts/testFinanceRules.mjs",
+    "test:crm:integration": "node --import ./scripts/esm-resolve-extension.mjs scripts/testCrmIntegration.mjs",
+    "test:crm:emulator": "npm run test:crm:rules && npm run test:finance:rules && npm run test:crm:integration"
   },
   "dependencies": {
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0",
+    "@emailjs/browser": "^4.4.1",
+    "firebase": "^11.10.0",
     "framer-motion": "^10.16.4",
     "lucide-react": "^0.294.0",
-    "react-router-dom": "^7.13.1",
-    "@emailjs/browser": "^4.4.1",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^18.2.0",
+    "react-dom": "^18.2.0",
     "react-icons": "^5.6.0",
-    "firebase": "^11.10.0"
+    "react-router-dom": "^7.13.1",
+    "tesseract.js": "^7.0.0",
+    "xlsx": "^0.18.5"
   },
   "devDependencies": {
     "@types/react": "^18.2.37",
@@ -26,6 +41,7 @@
     "@vitejs/plugin-react": "^4.2.0",
     "autoprefixer": "^10.4.16",
     "postcss": "^8.4.31",
+    "puppeteer": "^26.3.0",
     "tailwindcss": "^3.3.5",
     "vite": "^5.0.0"
   }
