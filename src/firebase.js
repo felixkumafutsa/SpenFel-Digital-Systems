@@ -2,9 +2,10 @@ import { getApp, getApps, initializeApp } from 'firebase/app';
 import { connectAuthEmulator, getAuth } from 'firebase/auth';
 import { connectFirestoreEmulator, getFirestore } from 'firebase/firestore';
 import { connectStorageEmulator, getStorage } from 'firebase/storage';
+import { connectFunctionsEmulator, getFunctions } from 'firebase/functions';
 
 const env = import.meta.env || {};
-const useEmulators = Boolean(env.DEV && env.VITE_FIREBASE_USE_EMULATORS === 'true');
+const useEmulators = Boolean(env.DEV && (env.VITE_FIREBASE_USE_EMULATORS === 'true' || env.MODE === 'emulator'));
 
 const config = {
   apiKey: env.VITE_FIREBASE_API_KEY || (useEmulators ? 'demo-api-key' : ''),
@@ -27,10 +28,12 @@ const app = firebaseConfigured
 export const auth = app ? getAuth(app) : null;
 export const db = app ? getFirestore(app) : null;
 export const storage = app && config.storageBucket ? getStorage(app) : null;
+export const functions = app ? getFunctions(app) : null;
 
 if (useEmulators && app && !globalThis.__SPENFEL_FIREBASE_EMULATORS__) {
   connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
   connectFirestoreEmulator(db, '127.0.0.1', 8080);
   if (storage) connectStorageEmulator(storage, '127.0.0.1', 9199);
+  if (functions) connectFunctionsEmulator(functions, '127.0.0.1', 5001);
   globalThis.__SPENFEL_FIREBASE_EMULATORS__ = true;
 }

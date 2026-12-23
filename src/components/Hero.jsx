@@ -21,23 +21,23 @@ const Hero = ({ onGetStarted }) => {
           transition={{ duration: 0.65 }}
           className="sds-hero__copy"
         >
-          <p className="sds-eyebrow"><span aria-hidden="true" /> Digital Solutions &amp; STEM Education</p>
+          <p className="sds-eyebrow"><span aria-hidden="true" /> Digital Solutions for organisations</p>
           <h1>Engineering the <span>Digital Future.</span></h1>
           <p className="sds-hero__lead">Intelligent Technology. <strong>Practical Skills. Real Impact.</strong></p>
           <p className="sds-hero__description">
-            SpenFel Digital Systems builds intelligent software and connected systems for enterprises and institutions, while empowering Africa&apos;s youth with hands-on STEM, coding, robotics and AI education.
+            We design and build software, connected systems and digital products that help organisations solve practical challenges and serve people better.
           </p>
           <div className="sds-hero__actions">
-            <a className="sds-button sds-button--green" href="#projects">
+            <a className="sds-button sds-button--green" href="#services">
               Explore Our Digital Solutions <ArrowDownRight size={17} aria-hidden="true" />
             </a>
-            <a className="sds-button sds-button--outline" href="/stem-robotics-education">
-              Explore STEM &amp; Robotics <ArrowUpRight size={16} aria-hidden="true" />
+            <a className="sds-button sds-button--outline" href="/academy">
+              Explore SpenFel Academy <ArrowUpRight size={16} aria-hidden="true" />
             </a>
           </div>
           <div className="sds-hero__proof">
             <span className="sds-hero__proof-line" aria-hidden="true" />
-            <span>Digital Solutions&nbsp; / &nbsp;Skills Lab&nbsp; / &nbsp;STEM &amp; Robotics Academy</span>
+            <span>Software&nbsp; / &nbsp;Connected Systems&nbsp; / &nbsp;Digital Transformation</span>
           </div>
         </motion.div>
 

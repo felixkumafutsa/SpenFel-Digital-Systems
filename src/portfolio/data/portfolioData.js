@@ -84,11 +84,11 @@ export const portfolioData = {
     },
     {
       id: "technical-skills-and-innovation-lab",
-      title: "Technical Skills and Innovation Lab",
-      description: "A hands-on learning and innovation space focused on developing practical technical skills through training, experimentation, and project-based work.",
-      technologies: ["Technical Training", "Innovation", "STEM"],
+      title: "Technical Skills & Innovations Lab",
+      description: "A separate, interactive learning and workshop management platform for students, instructors, lab technicians, and administrators, with structured courses in electrical installation, electronics, computer repair, IoT, PLC automation, CAD, and welding.",
+      technologies: ["Technical Training", "Workshop Management", "STEM"],
       demo: "https://iil-iota.vercel.app/",
-      image: "/portfolio/images/projects/SpenFel Technical Skills Lab.png"
+      image: "/portfolio/images/projects/cover-technical-skills-innovation-lab.png"
     },
     {
       id: "saferide-malawi",

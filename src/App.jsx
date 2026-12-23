@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { BrowserRouter as Router, Routes, Route, useLocation, useParams, Navigate } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, useLocation, useNavigate, useParams, Navigate } from 'react-router-dom';
 import { recordPageView } from './analytics';
 import Seo, { SITE_URL } from './seo/Seo';
 import { getCorporateSeo, getStaticSeo } from './seo/seoContent';
@@ -17,9 +17,13 @@ import Navigation from './components/Navigation';
 import RegistrationModal from './components/RegistrationModal';
 import Industries from './components/Industries';
 import Approach from './components/Approach';
-import Innovation from './components/Innovation';
 import Newsletter from './components/Newsletter';
 import NewsletterModal from './components/NewsletterModal';
+import DealsPage from './components/DealsPage';
+import PromotionCouponModal from './components/PromotionCouponModal';
+import NewsletterUnsubscribePage from './components/NewsletterUnsubscribePage';
+import FeaturedPromotionBanner from './components/FeaturedPromotionBanner';
+import AcademyPage from './components/AcademyPage';
 
 // Portfolio imports
 import PortfolioNav from './portfolio/components/Navigation';
@@ -40,15 +44,41 @@ function AnalyticsTracker() {
   return null;
 }
 
+function AdminShortcut() {
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const handleShortcut = (event) => {
+      const target = event.target;
+      const isEditing = target instanceof HTMLElement && (
+        target.isContentEditable || target.matches('input, textarea, select, [contenteditable="true"]')
+      );
+      if (isEditing || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.key.toLowerCase() !== 'a') return;
+      event.preventDefault();
+      navigate('/admin');
+    };
+
+    window.addEventListener('keydown', handleShortcut);
+    return () => window.removeEventListener('keydown', handleShortcut);
+  }, [navigate]);
+
+  return null;
+}
+
 function CorporateSite({ page = 'home' }) {
-  const { pathname, hash } = useLocation();
+  const { pathname, hash, search } = useLocation();
   const seo = getCorporateSeo(page, SITE_URL);
   const [activeModal, setActiveModal] = useState(null);
+  const [dealRequest, setDealRequest] = useState({ serviceId: '', code: '' });
   const activeModalRef = useRef(activeModal);
   activeModalRef.current = activeModal;
 
   const handleGetStarted = useCallback(() => setActiveModal('project'), []);
   const handleNewsletterOpen = useCallback(() => setActiveModal('newsletter'), []);
+  const handleDealOpen = useCallback((serviceId = '', code = '') => {
+    setDealRequest({ serviceId, code });
+    setActiveModal('deal');
+  }, []);
   const handleModalClose = useCallback(() => setActiveModal(null), []);
 
   useEffect(() => {
@@ -66,6 +96,17 @@ function CorporateSite({ page = 'home' }) {
   }, [pathname, hash]);
 
   useEffect(() => {
+    if (page !== 'home') return;
+    const params = new URLSearchParams(search);
+    const serviceId = params.get('service') || '';
+    const code = params.get('promo') || '';
+    if (serviceId && code) {
+      setDealRequest({ serviceId, code });
+      setActiveModal('deal');
+    }
+  }, [page, search]);
+
+  useEffect(() => {
     if (page !== 'home') return undefined;
 
     const timer = window.setTimeout(() => {
@@ -78,27 +119,40 @@ function CorporateSite({ page = 'home' }) {
   return (
     <div className="sds-site">
       {seo && <Seo {...seo} />}
+      {page === 'newsletter-unsubscribe' && <Seo title="Newsletter preferences" description="Manage newsletter preferences for SpenFel Digital Systems updates." path="/newsletter/unsubscribe" noindex />}
       <Navigation onGetStarted={handleGetStarted} />
       <RegistrationModal isOpen={activeModal === 'project'} onClose={handleModalClose} />
+      {activeModal === 'deal' && <PromotionCouponModal
+        isOpen={activeModal === 'deal'}
+        onClose={handleModalClose}
+        initialServiceId={dealRequest.serviceId}
+        initialCode={dealRequest.code}
+      />}
       <NewsletterModal isOpen={activeModal === 'newsletter'} onClose={handleModalClose} />
       <main>
-        {page === 'stem' ? (
+        {page === 'newsletter-unsubscribe' ? (
+          <NewsletterUnsubscribePage />
+        ) : page === 'academy' ? (
+          <AcademyPage />
+        ) : page === 'stem' ? (
           <StemRoboticsPage />
-        ) : page === 'course-detail' ? (
-          <CourseDetailPage />
+        ) : page === 'course-detail' || page === 'stem-program-detail' ? (
+          <CourseDetailPage programArea={page === 'stem-program-detail' ? 'stem-robotics' : 'digital-skills'} />
         ) : page === 'partnerships' ? (
           <PartnershipsPage />
         ) : page === 'training' || page === 'skills-lab' ? (
           <TrainingPage />
+        ) : page === 'deals' ? (
+          <DealsPage onApplyDeal={handleDealOpen} />
         ) : (
           <>
             <Hero onGetStarted={handleGetStarted} />
+            <FeaturedPromotionBanner />
             <About />
             <Services />
             <Industries />
             <Portfolio />
             <Approach />
-            <Innovation />
             <Contact />
             <Newsletter onSubscribe={handleNewsletterOpen} />
           </>
@@ -151,8 +205,20 @@ function PortfolioSite() {
 }
 
 function CourseRedirect() {
-  const { slug } = useParams();
-  return <Navigate to={`/skills-lab/courses/${slug}`} replace />;
+  const { search, hash } = useLocation();
+  return <Navigate to={`/academy/digital-skills${search}${hash}`} replace />;
+}
+
+function LegacyAcademyRedirect({ to }) {
+  const { search, hash } = useLocation();
+  return <Navigate to={`${to}${search}${hash}`} replace />;
+}
+
+function LegacyStemRedirect() {
+  const { search, hash } = useLocation();
+  const isPartnershipAnchor = hash === '#partnership-enquiry';
+  const destination = isPartnershipAnchor ? '/partnerships' : '/academy/stem-robotics';
+  return <Navigate to={`${destination}${search}${isPartnershipAnchor ? '' : hash}`} replace />;
 }
 
 function BlogRedirect() {
@@ -179,16 +245,24 @@ function App() {
   return (
     <Router>
       <AnalyticsTracker />
+      <AdminShortcut />
       <Routes>
         <Route path="/" element={<CorporateSite page="home" />} />
-        <Route path="/stem-robotics-education" element={<CorporateSite page="stem" />} />
-        <Route path="/stem-robotics-academy" element={<CorporateSite page="stem" />} />
+        <Route path="/academy" element={<CorporateSite page="academy" />} />
+        <Route path="/academy/stem-robotics" element={<CorporateSite page="stem" />} />
+        <Route path="/academy/digital-skills" element={<CorporateSite page="skills-lab" />} />
+        <Route path="/academy/digital-skills/courses/:slug" element={<CorporateSite page="course-detail" />} />
+        <Route path="/academy/stem-robotics/programmes/:slug" element={<CorporateSite page="stem-program-detail" />} />
+        <Route path="/stem-robotics-education" element={<LegacyStemRedirect />} />
+        <Route path="/stem-robotics-academy" element={<LegacyStemRedirect />} />
         <Route path="/partnerships" element={<CorporateSite page="partnerships" />} />
-        <Route path="/skills-lab" element={<CorporateSite page="skills-lab" />} />
-        <Route path="/skills-lab/courses/:slug" element={<CorporateSite page="course-detail" />} />
-        <Route path="/training" element={<Navigate to="/skills-lab" replace />} />
+        <Route path="/deals" element={<CorporateSite page="deals" />} />
+        <Route path="/newsletter/unsubscribe" element={<CorporateSite page="newsletter-unsubscribe" />} />
+        <Route path="/skills-lab" element={<LegacyAcademyRedirect to="/academy/digital-skills" />} />
+        <Route path="/skills-lab/courses/:slug" element={<CourseRedirect />} />
+        <Route path="/training" element={<LegacyAcademyRedirect to="/academy/digital-skills" />} />
         <Route path="/training/courses/:slug" element={<CourseRedirect />} />
-        <Route path="/digital-skills-lab" element={<Navigate to="/skills-lab" replace />} />
+        <Route path="/digital-skills-lab" element={<LegacyAcademyRedirect to="/academy/digital-skills" />} />
         <Route path="/blog" element={<Navigate to="/portfolio/blog" replace />} />
         <Route path="/blog/:slug" element={<BlogRedirect />} />
         <Route path="/portfolio/*" element={<PortfolioSite />} />

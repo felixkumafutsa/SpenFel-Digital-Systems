@@ -2,11 +2,11 @@ export const DEFAULT_SITE_URL = 'https://spenfel-digital-systems.vercel.app';
 
 export const DEFAULT_IMAGE = '/portfolio/images/projects/SpenFel Digital Systems Hero Banner1.png';
 export const LOGO_IMAGE = '/portfolio/images/projects/SpenFel Digital Systems Logo.png';
-export const STEM_IMAGE = '/portfolio/images/projects/SpenFel Technical Skills Lab.png';
+export const STEM_IMAGE = DEFAULT_IMAGE;
 
 export const DEFAULT_SEO = {
-  title: 'SpenFel Digital Systems | Digital Solutions, STEM & Robotics Academy | Malawi',
-  description: 'SpenFel Digital Systems designs intelligent software, IoT systems, and delivers SpenFel STEM & Robotics Academy—bringing practical coding, robotics, and AI education to schools and institutions across Malawi.',
+  title: 'SpenFel Digital Systems | Software & Digital Solutions in Malawi',
+  description: 'SpenFel Digital Systems designs software, connected systems and digital products for organisations, and offers STEM & Robotics and Digital Skills programmes through SpenFel Academy in Malawi.',
   image: DEFAULT_IMAGE,
 };
 
@@ -74,17 +74,33 @@ export const STATIC_ROUTES = [
     jsonLd: (siteUrl) => [organizationSchema(siteUrl), webSiteSchema(siteUrl)],
   },
   {
-    path: '/stem-robotics-education',
-    title: 'STEM & Robotics Education in Malawi',
-    description: 'Practical STEM, coding, robotics, and AI education for schools and institutions in Malawi, delivered by SpenFel Digital Systems.',
+    path: '/academy',
+    title: 'SpenFel Academy | STEM & Robotics and Digital Skills in Malawi',
+    description: 'Explore two SpenFel Academy pathways: STEM & Robotics programmes for young learners and schools, and practical Digital Skills courses for students, professionals and organisations.',
     image: STEM_IMAGE,
     priority: '0.9',
     changefreq: 'monthly',
   },
   {
-    path: '/skills-lab',
-    title: 'Digital Skills Lab | Professional Training in Malawi',
-    description: 'Explore professional digital skills courses in AI, data analytics, software development, cybersecurity, GIS, and workplace productivity at SpenFel Digital Skills Lab.',
+    path: '/academy/stem-robotics',
+    title: 'STEM & Robotics Education in Malawi',
+    description: 'Explore SpenFel Academy’s introductory STEM, coding and robotics programmes for young learners, schools and institutions in Malawi.',
+    image: STEM_IMAGE,
+    priority: '0.9',
+    changefreq: 'monthly',
+  },
+  {
+    path: '/deals',
+    title: 'Current Service Offers | SpenFel Digital Systems',
+    description: 'Explore current promotions on selected software, IoT, digital infrastructure, automation, and training services from SpenFel Digital Systems.',
+    image: DEFAULT_IMAGE,
+    priority: '0.8',
+    changefreq: 'daily',
+  },
+  {
+    path: '/academy/digital-skills',
+    title: 'Digital Skills Lab | SpenFel Academy in Malawi',
+    description: 'Explore current Digital Skills courses and programmes published by SpenFel Academy in Malawi. Browse available training and enquire about dates, delivery and fees.',
     image: DEFAULT_IMAGE,
     priority: '0.9',
     changefreq: 'weekly',
@@ -124,22 +140,27 @@ export function getStaticSeo(path, siteUrl) {
 export function getCorporateSeo(page, siteUrl) {
   const routeMap = {
     home: '/',
-    stem: '/stem-robotics-education',
-    'skills-lab': '/skills-lab',
-    training: '/skills-lab',
+    academy: '/academy',
+    stem: '/academy/stem-robotics',
+    deals: '/deals',
+    'skills-lab': '/academy/digital-skills',
+    training: '/academy/digital-skills',
   };
   const path = routeMap[page];
   return path ? getStaticSeo(path, siteUrl) : null;
 }
 
-export function getCourseSeo(course, siteUrl) {
-  if (!course?.slug) return null;
-  const path = `/skills-lab/courses/${course.slug}`;
-  const description = String(course.shortDescription || course.fullDescription || '').slice(0, 300);
+export function getCourseSeo(course, siteUrl, programArea = 'digital-skills') {
+  const identifier = course?.slug || course?.id;
+  if (!identifier) return null;
+  const path = programArea === 'stem-robotics'
+    ? `/academy/stem-robotics/programmes/${identifier}`
+    : `/academy/digital-skills/courses/${identifier}`;
+  const description = String(course.description || course.shortDescription || course.fullDescription || '').slice(0, 300);
   return {
-    title: course.title || 'Course Details',
+    title: course.title || 'Programme Details',
     description: description || DEFAULT_SEO.description,
-    image: course.image || course.coverImage || DEFAULT_IMAGE,
+    image: course.imageUrl || course.image || course.coverImage || DEFAULT_IMAGE,
     path,
     type: 'website',
     jsonLd: [
@@ -149,17 +170,13 @@ export function getCourseSeo(course, siteUrl) {
         name: course.title || 'Course',
         description,
         url: absoluteUrl(siteUrl, path),
-        courseCode: course.id || course.slug,
         inLanguage: 'en',
         provider: organizationSchema(siteUrl),
-        audience: (Array.isArray(course.targetAudience) ? course.targetAudience : []).map((name) => ({
-          '@type': 'Audience',
-          audienceType: name,
-        })),
       },
       breadcrumbSchema(siteUrl, [
         { name: 'Home', path: '/' },
-        { name: 'Skills Lab', path: '/skills-lab' },
+        { name: 'SpenFel Academy', path: '/academy' },
+        { name: programArea === 'stem-robotics' ? 'STEM & Robotics' : 'Digital Skills Lab', path: programArea === 'stem-robotics' ? '/academy/stem-robotics' : '/academy/digital-skills' },
         { name: course.title || 'Course', path },
       ]),
     ],

@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv } from 'vite';
-import { getPublicSeoRoutes } from './seoRoutes.mjs';
+import { getPublicSeoRoutes, resolveFirebaseProjectId } from './seoRoutes.mjs';
 import { DEFAULT_SITE_URL, normalizeSiteUrl } from '../src/seo/seoContent.js';
 
 const env = loadEnv('production', process.cwd(), 'VITE_');
@@ -17,7 +17,8 @@ function xmlEscape(value) {
     .replace(/'/g, '&apos;');
 }
 
-const routes = getPublicSeoRoutes();
+const projectId = await resolveFirebaseProjectId(env.VITE_FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '');
+const routes = await getPublicSeoRoutes({ projectId });
 const today = new Date().toISOString().slice(0, 10);
 
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>

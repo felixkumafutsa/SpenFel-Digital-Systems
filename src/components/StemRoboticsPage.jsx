@@ -1,153 +1,28 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
-  ArrowDownRight,
   ArrowRight,
   ArrowUpRight,
   Bot,
   BrainCircuit,
   Building2,
   CheckCircle2,
-  Compass,
+  ChevronDown,
   Cpu,
-  GraduationCap,
   HeartHandshake,
   Lightbulb,
   CircuitBoard,
-  Network,
   Rocket,
   School,
-  ShieldCheck,
   Sparkles,
   Sprout,
   Users,
-  Wrench,
   Palette,
-  Zap,
 } from 'lucide-react';
 import useCardReveal from './useCardReveal';
-import {
-  RoverIllustration,
-  IrrigationIllustration,
-  LightingIllustration,
-  TelemetryIllustration,
-  ArcadeGameIllustration,
-  AiVisionIllustration,
-  LabHeroArtisticCanvas,
-} from './StemIllustrations';
-
-const learningPathways = [
-  {
-    stage: '01',
-    name: 'Young Digital Explorers',
-    ageRange: 'Ages 5 – 8',
-    level: 'Foundational Discovery',
-    theme: 'amber',
-    badgeClass: 'sds-pathway-badge--amber',
-    icon: Sparkles,
-    tagline: 'Fostering computational thinking, digital curiosity, and creative expression through visual play.',
-    focusAreas: [
-      'Digital literacy & safe computer usage',
-      'Visual block coding with ScratchJr',
-      'Logical sequencing & algorithmic thinking',
-      'Interactive storytelling & animated projects',
-      'Basic mechanical concepts & structural building',
-    ],
-    outcome: 'Builds early confidence with technology and transitions children from passive screen time to creative logic.',
-  },
-  {
-    stage: '02',
-    name: 'Junior Coders & Robotics Engineers',
-    ageRange: 'Ages 9 – 12',
-    level: 'Applied Exploration',
-    theme: 'cyan',
-    badgeClass: 'sds-pathway-badge--cyan',
-    icon: Bot,
-    tagline: 'Bridging block-based logic with physical computing, microcontrollers, and real-world sensors.',
-    focusAreas: [
-      'Transition from Scratch to visual Python concepts',
-      'Introduction to electronics, circuits & breadboarding',
-      'Arduino microcontroller fundamentals',
-      'Sensors (ultrasonic, light, temperature) & DC motors',
-      'Designing obstacle-avoiding & light-following robots',
-    ],
-    outcome: 'Learners understand the connection between software code and physical machines that respond to their environment.',
-  },
-  {
-    stage: '03',
-    name: 'Future Innovators',
-    ageRange: 'Ages 13 – 16',
-    level: 'Intermediate Systems',
-    theme: 'indigo',
-    badgeClass: 'sds-pathway-badge--indigo',
-    icon: Cpu,
-    tagline: 'Text-based programming, IoT connectivity, and applied artificial intelligence fundamentals.',
-    focusAreas: [
-      'Core Python programming & data structures',
-      'ESP32 microcontrollers & wireless communications',
-      'Internet of Things (IoT) sensors & cloud telemetry',
-      'Applied Artificial Intelligence & machine learning basics',
-      'Automated systems for smart agriculture & environmental monitoring',
-    ],
-    outcome: 'Equips teenagers to architect multi-component systems addressing tangible local challenges.',
-  },
-  {
-    stage: '04',
-    name: 'Advanced Robotics & Applied AI',
-    ageRange: 'Ages 16 – 18',
-    level: 'Pre-University & Innovation',
-    theme: 'purple',
-    badgeClass: 'sds-pathway-badge--purple',
-    icon: BrainCircuit,
-    tagline: 'Advanced software engineering, computer vision, hardware prototyping, and technology entrepreneurship.',
-    focusAreas: [
-      'Full-stack engineering foundations & API integration',
-      'Advanced robotics kinematics & autonomous routines',
-      'Computer vision concepts with OpenCV & camera modules',
-      'Rapid hardware prototyping & 3D design fundamentals',
-      'Technology entrepreneurship, ethics & project pitching',
-    ],
-    outcome: 'Prepares senior learners for engineering degree paths, tech careers, and practical innovation ventures.',
-  },
-];
-
-const deliveryModels = [
-  {
-    icon: School,
-    title: 'School-Based STEM Clubs',
-    badge: 'In-School Curriculum',
-    description: 'Weekly or twice-weekly timetabled STEM sessions delivered on school grounds by SpenFel certified mentors, equipped with complete project kits and modular lesson frameworks.',
-  },
-  {
-    icon: Zap,
-    title: 'After-School Technology Programmes',
-    badge: 'Extracurricular Enrichment',
-    description: 'Structured afternoon programmes providing high-impact robotics and coding immersion for students who want to accelerate their technical proficiency beyond standard school hours.',
-  },
-  {
-    icon: Wrench,
-    title: 'STEM Laboratory Setup & Management',
-    badge: 'Turnkey Infrastructure',
-    description: 'End-to-end consulting, equipment sourcing (microcontrollers, sensors, robotics components, safety gear), workstation layout, and ongoing laboratory maintenance for partner schools.',
-  },
-  {
-    icon: Rocket,
-    title: 'STEM Workshops & Holiday Bootcamps',
-    badge: 'Intensive Immersion',
-    description: 'Dynamic holiday programmes (1–2 weeks) designed around hackathons, build challenges, and rapid prototyping that spark curiosity during school breaks.',
-  },
-  {
-    icon: GraduationCap,
-    title: 'Teacher Training & Capacity Development',
-    badge: 'Faculty Empowerment',
-    description: 'Upskilling educators with the pedagogical confidence, technical troubleshooting skills, and lesson guides needed to support 21st-century STEM learning in their classrooms.',
-  },
-  {
-    icon: Users,
-    title: 'Sponsored Community STEM Programmes',
-    badge: 'Social Impact Intervention',
-    description: 'Designing and executing sponsored STEM initiatives in collaboration with NGOs, foundations, and corporate CSR departments to reach underserved learners and public institutions.',
-  },
-];
+import CourseCard from './CourseCard';
+import CourseEnquiryModal from './CourseEnquiryModal';
+import usePublishedPrograms from '../hooks/usePublishedPrograms';
+import { LabHeroArtisticCanvas } from './StemIllustrations';
 
 const stakeholderPartnerships = [
   {
@@ -162,7 +37,6 @@ const stakeholderPartnerships = [
       'Enhances institutional prestige and STEM enrolment appeal',
     ],
     ctaText: 'Request a School Partnership Proposal',
-    partnershipType: 'School-Based STEM Club',
   },
   {
     type: 'Education Authorities',
@@ -176,7 +50,6 @@ const stakeholderPartnerships = [
       'Support for district-level science competitions and exhibitions',
     ],
     ctaText: 'Discuss Education Partnerships',
-    partnershipType: 'General Institutional Collaboration',
   },
   {
     type: 'NGOs & Development Organisations',
@@ -190,7 +63,6 @@ const stakeholderPartnerships = [
       'Detailed quantitative and qualitative impact reports for stakeholders',
     ],
     ctaText: 'Explore NGO Partnerships',
-    partnershipType: 'Sponsored Community STEM Programme',
   },
   {
     type: 'Corporate Organisations',
@@ -204,64 +76,6 @@ const stakeholderPartnerships = [
       'Transparent reporting and tangible community outcomes',
     ],
     ctaText: 'Discuss Corporate Sponsorship',
-    partnershipType: 'Corporate Sponsorship / CSR Initiative',
-  },
-];
-
-const showcaseProjects = [
-  {
-    title: 'Obstacle-Avoiding Autonomous Rover',
-    category: 'Robotics & Automation',
-    icon: Bot,
-    illustration: RoverIllustration,
-    accent: 'cyan',
-    description: 'Learners assemble a two-wheeled robotic chassis, wire HC-SR04 ultrasonic distance sensors to an Arduino, and write algorithms to detect barriers and navigate around obstacles autonomously.',
-    technologies: ['Arduino Uno', 'Ultrasonic Sensors', 'L298N Motor Driver', 'C++ / Embedded C'],
-  },
-  {
-    title: 'Smart Soil Moisture & Automated Irrigation',
-    category: 'Smart Agriculture & IoT',
-    icon: Sprout,
-    illustration: IrrigationIllustration,
-    accent: 'emerald',
-    description: 'Connecting resistive soil sensors to an ESP32 microcontroller to trigger water pump relays automatically when soil dries out, displaying moisture telemetry on an LCD screen.',
-    technologies: ['ESP32', 'Soil Moisture Sensors', 'Relay Module', 'MicroPython'],
-  },
-  {
-    title: 'Automated Campus Lighting & Security',
-    category: 'Smart Infrastructure',
-    icon: Lightbulb,
-    illustration: LightingIllustration,
-    accent: 'amber',
-    description: 'Building energy-efficient automated lighting using Light Dependent Resistors (LDR) and Passive Infrared (PIR) motion sensors to illuminate areas only when ambient light is low and motion is detected.',
-    technologies: ['Arduino / ESP8266', 'PIR Motion Sensor', 'LDR Photocell', 'Automation Logic'],
-  },
-  {
-    title: 'Weather & Environmental Telemetry Node',
-    category: 'IoT & Climate Tech',
-    icon: Cpu,
-    illustration: TelemetryIllustration,
-    accent: 'violet',
-    description: 'Gathering real-time temperature, humidity, and barometric pressure data using DHT11 and BMP280 sensors, transmitting logs over WiFi/MQTT to a live web dashboard.',
-    technologies: ['ESP32', 'DHT22 Sensor', 'MQTT Telemetry', 'Web Dashboard'],
-  },
-  {
-    title: 'Interactive Python Educational Games',
-    category: 'Software & Logic',
-    icon: Rocket,
-    illustration: ArcadeGameIllustration,
-    accent: 'rose',
-    description: 'Writing 2D interactive arcade games and puzzle solvers in Python, reinforcing coordinate geometry, physics variables, collision detection, and object-oriented programming.',
-    technologies: ['Python', 'Pygame / Arcade', 'Game Physics', 'Algorithmic Logic'],
-  },
-  {
-    title: 'Introductory AI Image & Object Classifier',
-    category: 'Applied AI & Computer Vision',
-    icon: BrainCircuit,
-    illustration: AiVisionIllustration,
-    accent: 'indigo',
-    description: 'Training lightweight machine learning models to identify objects or gestures via a webcam, triggering physical actions or screen notifications based on visual recognition.',
-    technologies: ['Python', 'Teachable Machine', 'OpenCV Basics', 'Computer Vision'],
   },
 ];
 
@@ -300,6 +114,17 @@ const programmeOutcomes = [
 
 export default function StemRoboticsPage() {
   const revealRef = useCardReveal();
+  const { status, records, error } = usePublishedPrograms('stem-robotics');
+  const [activeEnquiry, setActiveEnquiry] = useState(null);
+  const showcaseProjects = records.flatMap((program) => (
+    Array.isArray(program.projects)
+      ? program.projects.map((project, index) => ({
+        ...project,
+        key: `${program.id}-${index}`,
+        programmeTitle: program.title,
+      }))
+      : []
+  ));
 
   return (
     <div className="sds-stem-page sds-creative-mode" ref={revealRef}>
@@ -312,7 +137,7 @@ export default function StemRoboticsPage() {
             <strong>CREATIVITY &amp; INNOVATION MODE ACTIVE</strong>
           </div>
           <span className="sds-creative-ribbon__right">
-            SpenFel STEM &amp; Robotics Academy • Dedicated Education Division
+            SpenFel Academy • STEM &amp; Robotics
           </span>
         </div>
       </div>
@@ -333,13 +158,8 @@ export default function StemRoboticsPage() {
               We bring practical STEM education, coding, robotics and emerging technologies directly to schools and communities, helping young people develop the technical skills and creativity needed to shape the future.
             </p>
             <div className="sds-stem-hero__actions">
-              <a
-                href="https://iil-iota.vercel.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="sds-button sds-button--stem"
-              >
-                Visit SpenFel Skills Lab <ArrowUpRight size={17} aria-hidden="true" />
+              <a href="/academy/digital-skills" className="sds-button sds-button--stem">
+                Explore Digital Skills Lab <ArrowUpRight size={17} aria-hidden="true" />
               </a>
               <a href="#learning-pathways" className="sds-button sds-button--stem-outline">
                 Explore Our Programmes <ArrowRight size={16} aria-hidden="true" />
@@ -347,8 +167,8 @@ export default function StemRoboticsPage() {
             </div>
             <div className="sds-stem-hero__meta sds-stem-hero__meta--creative">
               <div>
-                <strong>Ages 5 – 18</strong>
-                <span>4 Learning Pathways</span>
+                <strong>{status === 'ready' ? records.length : '—'}</strong>
+                <span>Published Programmes</span>
               </div>
               <div className="sds-stem-hero__divider" aria-hidden="true" />
               <div>
@@ -381,108 +201,66 @@ export default function StemRoboticsPage() {
               </h2>
             </div>
             <p>
-              Around the world and across Africa, young people interact with digital devices daily. Yet true digital empowerment requires shifting from simply consuming digital media to understanding how systems work—and learning to engineer solutions that solve real community challenges.
+              Around the world and across Africa, young people interact with digital devices daily. Yet true digital empowerment requires shifting from simply consuming digital media to understanding how systems work and learning to engineer solutions that solve real community challenges.
             </p>
           </div>
 
           <div className="sds-stem-intro__grid">
-            <article className="sds-stem-intro__card sds-creative-card sds-creative-card--amber" data-card-reveal>
-              <div className="sds-stem-intro__icon sds-cicon--amber">
-                <Lightbulb size={22} />
-              </div>
-              <h3>Why Practical STEM Matters in Malawi</h3>
+            <details className="sds-stem-intro__card sds-creative-card sds-creative-card--amber" data-card-reveal>
+              <summary className="sds-stem-intro__summary">
+                <span className="sds-stem-intro__icon sds-cicon--amber"><Lightbulb size={22} /></span>
+                <h3>Why Practical STEM Matters in Malawi</h3>
+                <ChevronDown className="sds-stem-intro__toggle" size={19} aria-hidden="true" />
+              </summary>
               <p>
                 As digital transformation reshapes economies, foundational skills in programming, hardware, and automation provide learners with timeless problem-solving agility. Early STEM exposure builds critical analytical thinking applicable across all academic fields.
               </p>
-            </article>
+            </details>
 
-            <article className="sds-stem-intro__card sds-creative-card sds-creative-card--cyan" data-card-reveal>
-              <div className="sds-stem-intro__icon sds-cicon--cyan">
-                <School size={22} />
-              </div>
-              <h3>How SpenFel Solves Institutional Gaps</h3>
+            <details className="sds-stem-intro__card sds-creative-card sds-creative-card--cyan" data-card-reveal>
+              <summary className="sds-stem-intro__summary">
+                <span className="sds-stem-intro__icon sds-cicon--cyan"><School size={22} /></span>
+                <h3>How SpenFel Solves Institutional Gaps</h3>
+                <ChevronDown className="sds-stem-intro__toggle" size={19} aria-hidden="true" />
+              </summary>
               <p>
                 Many forward-thinking private schools and institutions wish to introduce robotics and coding but encounter high hurdles: sourcing specialized hardware kits, finding vetted instructors, and structuring progressive curricula. SpenFel provides this as a reliable, fully managed partnership.
               </p>
-            </article>
+            </details>
 
-            <article className="sds-stem-intro__card sds-creative-card sds-creative-card--indigo" data-card-reveal>
-              <div className="sds-stem-intro__icon sds-cicon--indigo">
-                <Cpu size={22} />
-              </div>
-              <h3>Grounding Innovation in Local Relevance</h3>
+            <details className="sds-stem-intro__card sds-creative-card sds-creative-card--indigo" data-card-reveal>
+              <summary className="sds-stem-intro__summary">
+                <span className="sds-stem-intro__icon sds-cicon--indigo"><Cpu size={22} /></span>
+                <h3>Grounding Innovation in Local Relevance</h3>
+                <ChevronDown className="sds-stem-intro__toggle" size={19} aria-hidden="true" />
+              </summary>
               <p>
-                Our projects don’t exist in a vacuum. Learners build smart irrigation prototypes for Malawian agriculture, automated environmental sensors for climate awareness, and security mechanisms that solve tangible problems right here at home.
+                Our projects are grounded in local needs. Learners build smart irrigation prototypes for Malawian agriculture, automated environmental sensors for climate awareness, and security mechanisms that solve tangible problems.
               </p>
-            </article>
+            </details>
           </div>
         </div>
       </section>
-
-      {/* Learning Pathways */}
+      {/* Published STEM & Robotics Programmes */}
       <section id="learning-pathways" className="sds-stem-pathways sds-section sds-creative-pathways">
         <div className="sds-container">
           <div className="sds-section-heading" data-card-reveal>
-            <p className="sds-eyebrow sds-eyebrow--creative">Structured Curriculum</p>
-            <h2>
-              Four Progressive <em className="sds-creative-em">Learning Pathways.</em>
-            </h2>
-            <p>
-              Our proposed pathways are developmentally staged to meet learners where they are, scaffolding confidence from early visual logic through to physical robotics and applied artificial intelligence.
-            </p>
+            <p className="sds-eyebrow sds-eyebrow--creative">Current Catalogue</p>
+            <h2>Published <em className="sds-creative-em">STEM &amp; Robotics Programmes.</em></h2>
+            <p>Programme details are maintained by SpenFel Academy administrators. Only published programmes appear here.</p>
           </div>
 
-          <div className="sds-stem-pathways__grid">
-            {learningPathways.map((pathway) => {
-              const Icon = pathway.icon;
-              return (
-                <article
-                  className={`sds-stem-pathway sds-cpathway sds-cpathway--${pathway.theme}`}
-                  key={pathway.name}
-                  data-card-reveal
-                >
-                  <div className="sds-stem-pathway__top">
-                    <span className="sds-stem-pathway__stage">{pathway.stage}</span>
-                    <span className={`sds-pathway-badge ${pathway.badgeClass}`}>{pathway.ageRange}</span>
-                  </div>
-                  <div className="sds-stem-pathway__header">
-                    <span className={`sds-stem-pathway__icon sds-cicon--${pathway.theme}`} aria-hidden="true">
-                      <Icon size={24} />
-                    </span>
-                    <div>
-                      <span className="sds-stem-pathway__level">{pathway.level}</span>
-                      <h3>{pathway.name}</h3>
-                    </div>
-                  </div>
-                  <p className="sds-stem-pathway__tagline">{pathway.tagline}</p>
-
-                  <div className="sds-stem-pathway__topics">
-                    <h4>Core Curriculum Areas</h4>
-                    <ul>
-                      {pathway.focusAreas.map((item) => (
-                        <li key={item}>
-                          <CheckCircle2 size={15} aria-hidden="true" />
-                          <span>{item}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-
-                  <div className="sds-stem-pathway__outcome">
-                    <strong>Primary Competency Target:</strong>
-                    <p>{pathway.outcome}</p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
-          <p className="sds-stem-pathways__note" data-card-reveal>
-            Note: Pathways represent our proposed curriculum frameworks, customized according to the partner institution&apos;s academic calendar and student cohort background.
-          </p>
+          {status === 'loading' && <p className="sds-training-state" role="status">Loading published programmes…</p>}
+          {status === 'error' && <div className="sds-catalogue-empty" role="alert"><h3>Programmes unavailable</h3><p>{error}</p></div>}
+          {status === 'empty' && <div className="sds-catalogue-empty" role="status"><h3>No published programmes yet</h3><p>Contact SpenFel to discuss upcoming STEM and Robotics opportunities.</p><a href="/#contact" className="sds-button sds-button--stem">Contact SpenFel <ArrowUpRight size={16} /></a></div>}
+          {status === 'ready' && (
+            <div className="sds-courses-grid">
+              {records.map((program) => <CourseCard key={program.id} course={program} programArea="stem-robotics" onEnquire={setActiveEnquiry} />)}
+            </div>
+          )}
         </div>
       </section>
-
-      {/* Practical Learning Showcase (With Illustrated Placeholders!) */}
+      {/* Administrator-managed project showcase */}
       <section className="sds-stem-showcase sds-section sds-creative-showcase">
         <div className="sds-container">
           <div className="sds-section-heading sds-section-heading--split" data-card-reveal>
@@ -493,80 +271,41 @@ export default function StemRoboticsPage() {
               </h2>
             </div>
             <p>
-              Instead of rote memorisation, students learn by assembling, testing, coding, and refining functional physical systems. Here are representative examples of practical project activities.
+              Explore project examples attached to currently published STEM &amp; Robotics programmes.
             </p>
           </div>
 
-          <div className="sds-stem-showcase__grid">
-            {showcaseProjects.map((project) => {
-              const Icon = project.icon;
-              const Illustration = project.illustration;
-              return (
-                <article
-                  className={`sds-stem-project-card sds-cproject-card sds-cproject-card--${project.accent}`}
-                  key={project.title}
-                  data-card-reveal
-                >
-                  {/* Visual Placeholder Art Plate */}
+          {status === 'loading' && <p className="sds-training-state" role="status">Loading project examples…</p>}
+          {status === 'error' && <div className="sds-catalogue-empty" role="alert"><h3>Project examples unavailable</h3><p>{error}</p></div>}
+          {status === 'empty' && <div className="sds-catalogue-empty" role="status"><h3>Project examples are being prepared</h3><p>Published projects will appear here with their STEM &amp; Robotics programmes.</p></div>}
+          {status === 'ready' && showcaseProjects.length === 0 && <div className="sds-catalogue-empty" role="status"><h3>Project examples are being prepared</h3><p>Published projects will appear here with their STEM &amp; Robotics programmes.</p></div>}
+          {status === 'ready' && showcaseProjects.length > 0 && (
+            <div className="sds-stem-showcase__grid">
+              {showcaseProjects.map((project) => (
+                <article className="sds-stem-project-card sds-cproject-card" key={project.key} data-card-reveal>
                   <div className="sds-cproject-card__art-container">
-                    <Illustration />
+                    {project.imageUrl
+                      ? <img className="sds-cproject-card__image" src={project.imageUrl} alt={`${project.title} project`} loading="lazy" />
+                      : <CircuitBoard size={52} className="sds-cproject-card__placeholder" aria-hidden="true" />}
                   </div>
-
                   <div className="sds-cproject-card__body">
                     <div className="sds-stem-project-card__top">
-                      <span className="sds-stem-project-card__cat">{project.category}</span>
-                      <Icon size={20} className="sds-cproject-icon" aria-hidden="true" />
+                      <span className="sds-stem-project-card__cat">{project.category || 'STEM & Robotics'}</span>
+                      <CircuitBoard size={20} className="sds-cproject-icon" aria-hidden="true" />
                     </div>
                     <h3>{project.title}</h3>
-                    <p>{project.description}</p>
-                    <div className="sds-stem-project-card__tech">
-                      {project.technologies.map((t) => (
-                        <span key={t} className="sds-stem-chip">{t}</span>
-                      ))}
-                    </div>
+                    {project.description && <p>{project.description}</p>}
+                    {project.technologies?.length > 0 && (
+                      <div className="sds-stem-project-card__tech">
+                        {project.technologies.map((technology, index) => <span key={`${project.key}-${index}`} className="sds-stem-chip">{technology}</span>)}
+                      </div>
+                    )}
+                    <p className="sds-cproject-card__programme">Programme: {project.programmeTitle}</p>
                   </div>
                 </article>
-              );
-            })}
-          </div>
-          <p className="sds-stem-showcase__disclaimer" data-card-reveal>
-            Note: Projects are presented as illustrative learning activities and prototype examples included in curriculum planning, adapted to learner age and available lab equipment.
-          </p>
-        </div>
-      </section>
-
-      {/* Institutional Delivery Models */}
-      <section className="sds-stem-models sds-section sds-creative-models">
-        <div className="sds-container">
-          <div className="sds-section-heading sds-section-heading--split" data-card-reveal>
-            <div>
-              <p className="sds-eyebrow sds-eyebrow--creative">Institutional Engagement</p>
-              <h2>
-                Flexible Models for <em className="sds-creative-em">Schools &amp; Organisations.</em>
-              </h2>
+              ))}
             </div>
-            <p>
-              Every school, NGO, and education provider operates with unique schedules, facilities, and objectives. We provide six structured delivery formats designed to fit your operational reality.
-            </p>
-          </div>
-
-          <div className="sds-stem-models__grid">
-            {deliveryModels.map(({ icon: Icon, title, badge, description }, index) => (
-              <article className="sds-stem-model sds-cmodel-card" key={title} data-card-reveal>
-                <div className="sds-stem-model__header">
-                  <span className="sds-stem-model__number">0{index + 1}</span>
-                  <span className="sds-cmodel-badge">{badge}</span>
-                </div>
-                <div className="sds-stem-model__title-row">
-                  <div className="sds-cmodel-icon-box">
-                    <Icon size={19} aria-hidden="true" />
-                  </div>
-                  <h3>{title}</h3>
-                </div>
-                <p>{description}</p>
-              </article>
-            ))}
-          </div>
+          )}
         </div>
       </section>
 
@@ -587,8 +326,8 @@ export default function StemRoboticsPage() {
             {stakeholderPartnerships.map((item) => {
               const Icon = item.icon;
               return (
-                <article className="sds-stem-stakeholder sds-cstakeholder" key={item.type} data-card-reveal>
-                  <div className="sds-stem-stakeholder__banner sds-cstakeholder__banner">
+                <details className="sds-stem-stakeholder sds-cstakeholder" key={item.type} data-card-reveal>
+                  <summary className="sds-stem-stakeholder__banner sds-cstakeholder__banner">
                     <div className="sds-stem-stakeholder__icon-box sds-cstakeholder__icon-box">
                       <Icon size={24} aria-hidden="true" />
                     </div>
@@ -596,7 +335,8 @@ export default function StemRoboticsPage() {
                       <span className="sds-stem-stakeholder__label">PARTNER PROFILE</span>
                       <h3>{item.type}</h3>
                     </div>
-                  </div>
+                    <ChevronDown className="sds-stem-stakeholder__toggle" size={20} aria-hidden="true" />
+                  </summary>
 
                   <div className="sds-stem-stakeholder__content">
                     <h4>{item.headline}</h4>
@@ -621,7 +361,7 @@ export default function StemRoboticsPage() {
                       {item.ctaText} <ArrowUpRight size={16} aria-hidden="true" />
                     </a>
                   </div>
-                </article>
+                </details>
               );
             })}
           </div>
@@ -672,18 +412,14 @@ export default function StemRoboticsPage() {
               <a href="/#contact" className="sds-button sds-button--stem">
                 Contact SpenFel Team <ArrowRight size={16} aria-hidden="true" />
               </a>
-              <a
-                href="https://iil-iota.vercel.app/"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="sds-button sds-button--stem-outline"
-              >
-                Visit SpenFel Skills Lab (Open Source) <ArrowUpRight size={16} aria-hidden="true" />
+              <a href="/academy" className="sds-button sds-button--stem-outline">
+                Visit SpenFel Academy <ArrowUpRight size={16} aria-hidden="true" />
               </a>
             </div>
           </div>
         </div>
       </section>
+      {activeEnquiry && <CourseEnquiryModal course={activeEnquiry} isOpen onClose={() => setActiveEnquiry(null)} />}
     </div>
   );
 }

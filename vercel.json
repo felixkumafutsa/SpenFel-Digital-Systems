@@ -13,6 +13,18 @@
       ]
     }
   ],
+  "redirects": [
+    {
+      "source": "/skills-lab/courses/:slug",
+      "destination": "/academy/digital-skills",
+      "permanent": true
+    },
+    {
+      "source": "/training/courses/:slug",
+      "destination": "/academy/digital-skills",
+      "permanent": true
+    }
+  ],
   "rewrites": [
     {
       "source": "/(.*)",

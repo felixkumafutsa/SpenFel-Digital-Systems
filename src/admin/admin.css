@@ -33,11 +33,31 @@
   display: flex;
   width: 252px;
   flex-direction: column;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(182, 195, 214, .4) transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
   padding: 27px 17px 18px;
   color: #fff;
   background:
     linear-gradient(160deg, rgba(15, 23, 42, .9), transparent 32%),
     var(--admin-navy);
+}
+
+.admin-sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-sidebar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgba(182, 195, 214, .4);
+}
+
+.admin-sidebar::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 .admin-sidebar__brand,
@@ -2132,6 +2152,48 @@
   font-weight: 700;
 }
 
+.admin-program-projects {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  margin: 4px 0 0;
+  padding: 16px;
+  border: 1px solid #dce4ec;
+  border-radius: 8px;
+}
+
+.admin-program-projects legend {
+  padding: 0 6px;
+  color: #2e3e54;
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.admin-program-projects > p {
+  margin: -4px 0 0;
+  color: #78879a;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.admin-program-project {
+  display: grid;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid #e6ebf0;
+  border-radius: 7px;
+  background: #f8fafc;
+}
+
+.admin-program-project__heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  color: #34465b;
+  font-size: 11px;
+}
+
 .admin-training-program__copy > p {
   display: -webkit-box;
   overflow: hidden;
@@ -3597,10 +3659,56 @@
 .project-activity-item:last-child { border-bottom: 0; }
 .project-activity-item__dot { width: 10px; height: 10px; margin-top: 6px; border-radius: 999px; background: #6366f1; box-shadow: 0 0 0 4px rgba(99,102,241,0.12); }
 .project-activity-item__time { font-size: 12px; white-space: nowrap; }
+.admin-promotion-list { display: flex; flex-direction: column; }
+.admin-promotion { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; padding: 18px 0; border-bottom: 1px solid rgba(15,23,42,.07); }
+.admin-promotion:last-child { border-bottom: 0; }
+.admin-promotion__main { min-width: 0; }
+.admin-promotion__title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-promotion__title h3 { margin: 0; color: #0f172a; font-size: 15px; }
+.admin-promotion__main > p { margin: 7px 0 9px; color: #64748b; line-height: 1.55; }
+.admin-promotion__main > small { display: flex; align-items: center; gap: 5px; margin-top: 8px; color: #64748b; }
+.admin-promotion__meta { display: flex; flex-wrap: wrap; gap: 6px 14px; color: #64748b; font-size: 12px; }
+.admin-promotion__meta strong { color: #0f172a; letter-spacing: .04em; }
+.admin-promotion__status,
+.admin-promotion__featured { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; background: #f1f5f9; color: #475569; font-size: 10px; font-weight: 750; letter-spacing: .04em; text-transform: uppercase; }
+.admin-promotion__status.is-active { background: #dcfce7; color: #166534; }
+.admin-promotion__status.is-scheduled { background: #dbeafe; color: #1d4ed8; }
+.admin-promotion__status.is-expired { background: #fee2e2; color: #991b1b; }
+.admin-promotion__featured { background: #fef3c7; color: #92400e; }
+.admin-promotion__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 7px; }
+.admin-promotion-services { min-width: 0; margin: 0; padding: 12px; border: 1px solid var(--admin-line); }
+.admin-promotion-services legend { padding: 0 5px; color: var(--admin-ink); font-size: 12px; font-weight: 700; }
+.admin-promotion-services legend i { color: #dc2626; font-style: normal; }
+.admin-promotion-services > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 13px; }
+.admin-promotion-services label { display: flex; align-items: flex-start; gap: 8px; color: #334155; font-size: 12px; line-height: 1.45; }
+.admin-promotion-services input { margin-top: 2px; accent-color: #1d4ed8; }
+.admin-checkbox-field { display: flex; align-items: center; gap: 9px; min-height: 42px; color: #334155; font-size: 12px; }
+.admin-checkbox-field input { width: 16px; height: 16px; accent-color: #1d4ed8; }
+.admin-promotion-enquiries-table small { display: block; margin-top: 4px; color: #64748b; }
+.admin-promotion__announcement { font-size: 10px; }
+.admin-promotion__announcement.is-sent { color: #15803d; }
+.admin-promotion__announcement.is-setup_required,
+.admin-promotion__announcement.is-failed { color: #b45309; }
+.admin-coupon-applications-table { min-width: 1120px; }
+.admin-coupon-applications-table td { vertical-align: top; line-height: 1.55; }
+.admin-coupon-applications-table td small { display: block; margin-top: 4px; color: #788598; white-space: normal; }
+.admin-coupon-applications-table td > strong:not(:first-child) { display: block; margin-top: 5px; }
+.admin-coupon-applications-table td:nth-child(4) { max-width: 220px; white-space: normal; overflow-wrap: anywhere; }
+.admin-coupon-attempts { margin-top: 6px; }
+.admin-coupon-attempts summary { color: #53647a; font-size: 10px; cursor: pointer; }
+.admin-coupon-attempts small { padding: 5px 0 0 8px; border-left: 1px solid #dce4ec; }
+.admin-coupon-status { display: inline-flex; padding: 5px 8px; border-radius: 999px; background: #fff7ed; color: #9a3412; font-size: 9px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.admin-coupon-status.is-verified { background: #dcfce7; color: #166534; }
+.admin-coupon-status.is-rejected { background: #fee2e2; color: #991b1b; }
+.admin-coupon-review-summary { display: grid; gap: 5px; margin: 18px 0; padding: 14px; border: 1px solid #e5eaf0; border-radius: 9px; background: #f8fafc; color: #66758a; font-size: 11px; line-height: 1.5; }
+.admin-coupon-review-summary strong { color: #17253b; font-size: 13px; }
 @media (max-width: 900px) {
   .finance-month-row { grid-template-columns: 1fr; gap: 6px; }
   .finance-month-row__meta { justify-content: flex-start; }
   .project-snapshot-grid { grid-template-columns: 1fr; }
   .project-activity-item { grid-template-columns: 14px 1fr; }
   .project-activity-item__time { grid-column: 2; }
+  .admin-promotion { grid-template-columns: 1fr; align-items: start; }
+  .admin-promotion__actions { justify-content: flex-start; }
+  .admin-promotion-services > div { grid-template-columns: 1fr; }
 }

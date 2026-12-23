@@ -43,6 +43,7 @@ import {
   Plus,
   RefreshCw,
   ShieldCheck,
+  Tag,
   Trash2,
   Upload,
   Wallet,
@@ -53,8 +54,9 @@ import CrmPage from './crm/CrmPage';
 import ProjectsPage from './projects/ProjectsPage';
 import ProjectDetailPage from './projects/ProjectDetailPage';
 import FinancePage from './finance/FinancePage';
+import { CouponApplicationsPage, PromotionEnquiriesPage, PromotionsPage } from './promotions/PromotionPages';
 import { auth, db, firebaseConfigured, storage } from '../firebase';
-import { defaultProjects, defaultServices, defaultTrainingPrograms } from '../data/siteContent';
+import { defaultProjects, defaultServices } from '../data/siteContent';
 import './admin.css';
 
 const navigation = [
@@ -64,10 +66,13 @@ const navigation = [
   { id: 'finance', label: 'Finance', path: '/admin/finance', icon: Wallet },
   { id: 'messages', label: 'Messages', path: '/admin/messages', icon: MessageSquare },
   { id: 'newsletter', label: 'Newsletter', path: '/admin/newsletter', icon: Mail },
-  { id: 'training-programs', label: 'Course Catalogue & Cohorts', path: '/admin/training', icon: GraduationCap },
-  { id: 'training-requests', label: 'Course Enquiries', path: '/admin/training-requests', icon: ClipboardList },
+  { id: 'training-programs', label: 'Academy Programmes', path: '/admin/training', icon: GraduationCap },
+  { id: 'training-requests', label: 'Programme Enquiries', path: '/admin/training-requests', icon: ClipboardList },
   { id: 'portfolio-projects', label: 'Portfolio Projects', path: '/admin/portfolio-projects', icon: ClipboardList },
   { id: 'services', label: 'Services', path: '/admin/services', icon: Wrench },
+  { id: 'promotions', label: 'Promotions', path: '/admin/promotions', icon: Tag },
+  { id: 'coupon-applications', label: 'Coupon applications', path: '/admin/coupon-applications', icon: ClipboardList },
+  { id: 'promotion-enquiries', label: 'Offer enquiries', path: '/admin/promotion-enquiries', icon: ClipboardList },
 ];
 
 const authErrorMessage = (error) => {
@@ -194,6 +199,7 @@ function SignIn({ status, user, onSignOut, onRetry, verificationMessage }) {
 }
 
 function AdminApp() {
+  const navigate = useNavigate();
   const [authState, setAuthState] = useState({ status: firebaseConfigured ? 'checking' : 'signedOut', user: null, message: '' });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const verificationIdRef = useRef(0);
@@ -241,6 +247,7 @@ function AdminApp() {
     try {
       await signOut(auth);
       setAuthState({ status: 'signedOut', user: null, message: '' });
+      navigate('/', { replace: true });
     } catch {
       setAuthState((current) => ({ ...current, message: 'Could not sign out. Check your connection and retry.' }));
     }
@@ -341,6 +348,9 @@ function AdminWorkspace({ user, onSignOut, mobileNavOpen, setMobileNavOpen }) {
           {activeSection === 'training-requests' && <TrainingRequestsPage />}
           {activeSection === 'portfolio-projects' && <CollectionManager collectionName="projects" title="Portfolio projects" description="Manage the work and products shown in the public portfolio." defaults={defaultProjects} />}
           {activeSection === 'services' && <CollectionManager collectionName="services" title="Services" description="Manage the services and capabilities shown on the public site." defaults={defaultServices} />}
+          {activeSection === 'promotions' && <PromotionsPage />}
+          {activeSection === 'coupon-applications' && <CouponApplicationsPage />}
+          {activeSection === 'promotion-enquiries' && <PromotionEnquiriesPage />}
         </div>
         <footer className="admin-footer"><span>SPENFEL DIGITAL SYSTEMS</span><span>ADMIN WORKSPACE · FIREBASE</span></footer>
       </main>
@@ -581,7 +591,9 @@ const trainingStatusOptions = {
 };
 
 const initialTrainingValues = {
+  programArea: 'digital-skills',
   title: '',
+  summary: '',
   description: '',
   startDate: '',
   endDate: '',
@@ -592,6 +604,7 @@ const initialTrainingValues = {
   imageUrl: '',
   imagePath: '',
   published: false,
+  projects: [],
 };
 
 const trainingImageMaxBytes = 5 * 1024 * 1024;
@@ -665,7 +678,6 @@ function TrainingProgramsPage() {
   const [imagePreview, setImagePreview] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [seeding, setSeeding] = useState(false);
   const [notice, setNotice] = useState({ type: '', message: '' });
   const [search, setSearch] = useState('');
   const titleRef = useRef(null);
@@ -721,7 +733,7 @@ function TrainingProgramsPage() {
   const filteredRecords = useMemo(() => {
     const term = search.trim().toLowerCase();
     return term
-      ? state.records.filter((record) => [record.title, record.description, record.location].some((value) => String(value || '').toLowerCase().includes(term)))
+      ? state.records.filter((record) => [record.title, record.summary, record.description, record.location].some((value) => String(value || '').toLowerCase().includes(term)))
       : state.records;
   }, [search, state.records]);
 
@@ -733,7 +745,9 @@ function TrainingProgramsPage() {
     setEditing({
       id: record?.id || null,
       values: record ? {
+        programArea: record.programArea || 'digital-skills',
         title: record.title || '',
+        summary: record.summary || String(record.description || '').slice(0, 300),
         description: record.description || '',
         startDate: record.startDate || '',
         endDate: record.endDate || '',
@@ -744,6 +758,13 @@ function TrainingProgramsPage() {
         imageUrl: record.imageUrl || '',
         imagePath: record.imagePath || '',
         published: record.published === true,
+        projects: Array.isArray(record.projects) ? record.projects.map((project) => ({
+          title: project.title || '',
+          category: project.category || '',
+          description: project.description || '',
+          technologies: Array.isArray(project.technologies) ? project.technologies : [],
+          imageUrl: project.imageUrl || '',
+        })) : [],
       } : { ...initialTrainingValues },
     });
   };
@@ -778,11 +799,40 @@ function TrainingProgramsPage() {
     values: { ...current.values, [field]: value },
   }));
 
+  const updateProject = (index, field, value) => setEditing((current) => ({
+    ...current,
+    values: {
+      ...current.values,
+      projects: current.values.projects.map((project, projectIndex) => projectIndex === index
+        ? { ...project, [field]: field === 'technologies'
+          ? value.split(',').map((item) => item.trim()).filter(Boolean).slice(0, 12)
+          : value }
+        : project),
+    },
+  }));
+
+  const addProject = () => setEditing((current) => ({
+    ...current,
+    values: {
+      ...current.values,
+      projects: [...current.values.projects, { title: '', category: '', description: '', technologies: [], imageUrl: '' }],
+    },
+  }));
+
+  const removeProject = (index) => setEditing((current) => ({
+    ...current,
+    values: { ...current.values, projects: current.values.projects.filter((_, projectIndex) => projectIndex !== index) },
+  }));
+
   const saveProgram = async (event) => {
     event.preventDefault();
     const values = editing.values;
     if (!values.title.trim() || values.title.trim().length > 140) {
       setNotice({ type: 'error', message: 'Enter a programme title of 1–140 characters.' });
+      return;
+    }
+    if (!values.summary.trim() || values.summary.trim().length > 300) {
+      setNotice({ type: 'error', message: 'Enter a card summary of 1–300 characters.' });
       return;
     }
     if (!values.description.trim() || values.description.trim().length > 2000) {
@@ -801,9 +851,25 @@ function TrainingProgramsPage() {
       setNotice({ type: 'error', message: 'Schedule, location, or fee details exceed their allowed length.' });
       return;
     }
+    const projects = values.programArea === 'stem-robotics'
+      ? values.projects.filter((project) => project.title.trim() || project.description.trim())
+      : [];
+    if (values.summary.trim().length > 300 || projects.length > 12 || projects.some((project) => (
+      !project.title.trim() || project.title.trim().length > 120
+      || project.category.trim().length > 80
+      || project.description.trim().length > 1200
+      || project.imageUrl.trim().length > 1000
+      || project.technologies.length > 12
+      || project.technologies.some((technology) => technology.length > 50)
+    ))) {
+      setNotice({ type: 'error', message: 'Keep the summary under 300 characters and each project within the listed field limits. Projects need a title.' });
+      return;
+    }
 
     const payload = {
+      programArea: values.programArea || 'digital-skills',
       title: values.title.trim(),
+      summary: values.summary.trim(),
       description: values.description.trim(),
       startDate: values.startDate,
       endDate: values.endDate,
@@ -814,6 +880,13 @@ function TrainingProgramsPage() {
       imageUrl: values.imageUrl.trim(),
       imagePath: values.imagePath,
       published: values.published === true,
+      projects: projects.map((project) => ({
+        title: project.title.trim(),
+        category: project.category.trim(),
+        description: project.description.trim(),
+        technologies: project.technologies.map((technology) => technology.trim()).filter(Boolean),
+        imageUrl: project.imageUrl.trim(),
+      })),
     };
 
     setSaving(true);
@@ -923,51 +996,13 @@ function TrainingProgramsPage() {
     }
   };
 
-  const seedDefaults = async () => {
-    if (!window.confirm(`Import all ${defaultTrainingPrograms.length} built-in starter programmes? This adds them to your training announcements.`)) return;
-    setSeeding(true);
-    setNotice({ type: '', message: '' });
-    try {
-      const latest = await getDocs(collection(db, 'trainingAnnouncements'));
-      if (!latest.empty) {
-        setNotice({ type: 'error', message: 'Training programmes already exist. No defaults were imported.' });
-        return;
-      }
-      const batch = writeBatch(db);
-      defaultTrainingPrograms.forEach((item) => {
-        const itemRef = doc(collection(db, 'trainingAnnouncements'));
-        batch.set(itemRef, {
-          title: item.title,
-          description: item.description,
-          startDate: item.startDate,
-          endDate: item.endDate,
-          schedule: item.schedule,
-          location: item.location,
-          deliveryMode: item.deliveryMode,
-          fee: item.fee,
-          imageUrl: item.imageUrl,
-          imagePath: '',
-          published: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      });
-      await batch.commit();
-      setNotice({ type: 'success', message: `Imported ${defaultTrainingPrograms.length} starter training programmes.` });
-    } catch (error) {
-      setNotice({ type: 'error', message: dataErrorMessage(error, 'import starter training programmes') });
-    } finally {
-      setSeeding(false);
-    }
-  };
-
   return (
     <>
       <PageHeading
-        eyebrow="SPENFEL DIGITAL SKILLS LAB"
-        title="Course Catalogue & Cohorts"
-        description="Manage the digital skills course catalogue and published cohort announcements on the website."
-        action={<button className="admin-button admin-button--primary" type="button" onClick={() => openEditor()}><Plus size={17} />Add course / cohort</button>}
+        eyebrow="SPENFEL ACADEMY · LEARNING & INNOVATION"
+        title="Academy Programmes"
+        description="Manage published Digital Skills and STEM & Robotics programmes shown on SpenFel Academy pages."
+        action={<button className="admin-button admin-button--primary" type="button" onClick={() => openEditor()}><Plus size={17} />Add programme</button>}
       />
       {notice.message && <div className={`admin-alert ${notice.type === 'error' ? 'admin-alert--error' : 'admin-alert--success'}`} role={notice.type === 'error' ? 'alert' : 'status'}>{notice.type === 'error' ? <AlertCircle size={18} /> : <Check size={18} />}{notice.message}</div>}
       <section className="admin-panel admin-manager" aria-label="Training announcements">
@@ -981,11 +1016,8 @@ function TrainingProgramsPage() {
           <div className="admin-empty admin-empty--compact">
             <GraduationCap size={24} />
             <strong>No training programmes yet</strong>
-            <span>Add a programme with a cover image, or import built-in starter programmes to populate your catalogue immediately.</span>
-            <button className="admin-button admin-button--primary" type="button" onClick={seedDefaults} disabled={seeding}>
-              {seeding ? <Loader2 className="admin-spin" size={16} /> : <Plus size={16} />}
-              {seeding ? 'Importing…' : 'Import starter programmes'}
-            </button>
+            <span>Add an administrator-created programme and publish it when its details are ready.</span>
+            <button className="admin-button admin-button--primary" type="button" onClick={() => openEditor()}><Plus size={16} />Add programme</button>
           </div>
         )}
         {state.status === 'ready' && (
@@ -997,8 +1029,8 @@ function TrainingProgramsPage() {
                     ? <img className="admin-training-program__image" src={record.imageUrl} alt="" />
                     : <span className="admin-training-program__icon"><GraduationCap size={20} aria-hidden="true" /></span>}
                   <div className="admin-training-program__copy">
-                    <div className="admin-training-program__title"><h3>{record.title}</h3><span className={`admin-training-badge${record.published ? ' is-published' : ''}`}>{record.published ? 'Published' : 'Draft'}</span></div>
-                    <p>{record.description}</p>
+                    <div className="admin-training-program__title"><h3>{record.title}</h3><span className="admin-training-badge">{record.programArea === 'stem-robotics' ? 'STEM & Robotics' : 'Digital Skills'}</span><span className={`admin-training-badge${record.published ? ' is-published' : ''}`}>{record.published ? 'Published' : 'Draft'}</span></div>
+                    <p>{record.summary || record.description}</p>
                     <span>{trainingDateLabel(record)}{record.location ? ` · ${record.location}` : ''}</span>
                   </div>
                   <div className="admin-training-program__actions">
@@ -1020,8 +1052,27 @@ function TrainingProgramsPage() {
             <div className="admin-dialog__heading"><div><p className="admin-kicker">{editing.id ? 'EDIT PROGRAMME' : 'NEW PROGRAMME'}</p><h2 id="training-editor-heading">{editing.id ? 'Update programme' : 'Add programme'}</h2></div><button className="admin-icon-button" type="button" aria-label="Close editor" onClick={() => setEditing(null)} disabled={saving}><X size={19} /></button></div>
             {notice.type === 'error' && <div className="admin-alert admin-alert--error" role="alert"><AlertCircle size={17} />{notice.message}</div>}
             <form className="admin-editor-form" onSubmit={saveProgram}>
+              <label className="admin-field"><span>Academy track <i>*</i></span><select value={editing.values.programArea} onChange={(event) => updateValue('programArea', event.target.value)}><option value="digital-skills">Digital Skills</option><option value="stem-robotics">STEM &amp; Robotics</option></select></label>
               <label className="admin-field"><span>Programme title <i>*</i></span><input ref={titleRef} maxLength={140} value={editing.values.title} onChange={(event) => updateValue('title', event.target.value)} required /></label>
-              <label className="admin-field"><span>Programme details <i>*</i></span><textarea rows={4} maxLength={2000} value={editing.values.description} onChange={(event) => updateValue('description', event.target.value)} required /></label>
+              <label className="admin-field"><span>Card summary <i>*</i></span><textarea rows={2} maxLength={300} value={editing.values.summary} onChange={(event) => updateValue('summary', event.target.value)} required /><small>Shown on the catalogue card. Maximum 300 characters.</small></label>
+              <label className="admin-field"><span>Full programme details <i>*</i></span><textarea rows={6} maxLength={2000} value={editing.values.description} onChange={(event) => updateValue('description', event.target.value)} required /><small>Shown on the programme detail page. Add the fuller outline, learning activities and any useful context.</small></label>
+              {editing.values.programArea === 'stem-robotics' && (
+                <fieldset className="admin-program-projects">
+                  <legend>Project-Based Learning showcase</legend>
+                  <p>Projects entered here appear in the STEM &amp; Robotics project showcase when this programme is published.</p>
+                  {editing.values.projects.map((project, index) => (
+                    <div className="admin-program-project" key={`project-${index}`}>
+                      <div className="admin-program-project__heading"><strong>Project {index + 1}</strong><button className="admin-button admin-button--small admin-button--danger" type="button" onClick={() => removeProject(index)}><Trash2 size={14} />Remove</button></div>
+                      <label className="admin-field"><span>Project title <i>*</i></span><input maxLength={120} value={project.title} onChange={(event) => updateProject(index, 'title', event.target.value)} /></label>
+                      <label className="admin-field"><span>Category</span><input maxLength={80} value={project.category} onChange={(event) => updateProject(index, 'category', event.target.value)} placeholder="e.g. Robotics & automation" /></label>
+                      <label className="admin-field"><span>Project description</span><textarea rows={3} maxLength={1200} value={project.description} onChange={(event) => updateProject(index, 'description', event.target.value)} /></label>
+                      <label className="admin-field"><span>Technologies or materials</span><input maxLength={600} value={project.technologies.join(', ')} onChange={(event) => updateProject(index, 'technologies', event.target.value)} placeholder="Arduino, sensors, Python" /></label>
+                      <label className="admin-field"><span>Project image URL</span><input type="url" maxLength={1000} value={project.imageUrl} onChange={(event) => updateProject(index, 'imageUrl', event.target.value)} placeholder="Optional image URL" /></label>
+                    </div>
+                  ))}
+                  {editing.values.projects.length < 12 && <button className="admin-button admin-button--quiet" type="button" onClick={addProject}><Plus size={15} />Add project</button>}
+                </fieldset>
+              )}
               <div className="admin-field admin-image-field">
                 <span>Programme cover image <i>*</i></span>
                 <div className="admin-image-preview">
@@ -1088,7 +1139,7 @@ function TrainingProgramsPage() {
               <label className="admin-field"><span>Location or meeting details</span><input maxLength={180} value={editing.values.location} onChange={(event) => updateValue('location', event.target.value)} placeholder="City, venue, or online platform" /></label>
               <label className="admin-checkbox-field">
                 <input type="checkbox" checked={editing.values.published} onChange={(event) => updateValue('published', event.target.checked)} />
-                <span><strong>Publish this announcement</strong><small>Published programmes appear on the public Training page with Enquire and Enrol actions.</small></span>
+                <span><strong>Publish this programme</strong><small>Published programmes appear on the matching Academy track page and can receive enquiries.</small></span>
               </label>
               <div className="admin-dialog__actions">
                 <button className="admin-button admin-button--quiet" type="button" disabled={saving} onClick={() => setEditing(null)}>Cancel</button>

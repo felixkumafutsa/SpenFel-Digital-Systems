@@ -7,9 +7,9 @@ import Logo from './Logo';
 const navLinks = [
   { name: 'Home', href: '#hero' },
   { name: 'About', href: '#about' },
-  { name: 'Digital Solutions', href: '#projects' },
-  { name: 'STEM & Robotics', href: '/stem-robotics-education', isNew: true },
-  { name: 'Skills Lab', href: '/training' },
+  { name: 'Digital Solutions', href: '#services' },
+  { name: 'Deals', href: '/deals' },
+  { name: 'Academy', href: '/academy' },
   { name: 'Contact', href: '#contact' },
 ];
 
@@ -55,10 +55,9 @@ const Navigation = ({ onGetStarted }) => {
             <a
               key={link.name}
               href={resolveHref(link.href)}
-              className={`sds-nav__link${pathname === link.href ? ' is-active' : ''}`}
+              className={`sds-nav__link${pathname === link.href || (link.href === '/academy' && pathname.startsWith('/academy')) ? ' is-active' : ''}`}
             >
               {link.name}
-              {link.isNew && <span className="sds-nav__pill">Academy</span>}
             </a>
           ))}
         </div>
@@ -89,7 +88,6 @@ const Navigation = ({ onGetStarted }) => {
                 <a key={link.name} href={resolveHref(link.href)} className="sds-nav__mobile-link" onClick={closeMenu}>
                   <span>
                     {link.name}
-                    {link.isNew && <span className="sds-nav__mobile-pill">Academy</span>}
                   </span>
                   <span aria-hidden="true">↗</span>
                 </a>

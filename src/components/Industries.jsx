@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Building2, GraduationCap, HeartPulse, Landmark, Sprout, Store } from 'lucide-react';
+import { Activity, ArrowUpRight, Bot, Building2, Cpu, Database, GraduationCap, HeartPulse, Landmark, Sprout, Store } from 'lucide-react';
 import useCardReveal from './useCardReveal';
 
 const industries = [
@@ -11,6 +11,15 @@ const industries = [
   { icon: Store, name: 'SMEs & enterprises', note: 'Applications and automation to connect operations, customers and business information.' },
 ];
 
+const explorationAreas = [
+  { icon: Bot, name: 'Applied AI & data' },
+  { icon: Cpu, name: 'Connected IoT systems' },
+  { icon: Activity, name: 'Intelligent automation' },
+  { icon: Building2, name: 'Digital public infrastructure' },
+  { icon: Sprout, name: 'Smart agriculture' },
+  { icon: Database, name: 'Decision systems' },
+];
+
 const Industries = () => {
   const revealRef = useCardReveal();
 
@@ -20,9 +29,9 @@ const Industries = () => {
       <div className="sds-industries__heading">
         <div>
           <p className="sds-eyebrow">Where we work</p>
-          <h2>Technology built around<br /><em>real-world challenges.</em></h2>
+          <h2>Digital systems shaped around<br /><em>real-world needs.</em></h2>
         </div>
-        <p>Every sector has its own context. We bring technology to the specific needs, constraints and opportunities in front of it.</p>
+        <p>We work across sectors and explore practical technologies in response to the people, conditions and opportunities in each context.</p>
       </div>
       <div className="sds-industries__list">
         {industries.map(({ icon: Icon, name, note }, index) => (
@@ -34,6 +43,17 @@ const Industries = () => {
             <a href="#contact" aria-label={`Discuss technology for ${name}`}><ArrowUpRight size={17} aria-hidden="true" /></a>
           </article>
         ))}
+      </div>
+      <div className="sds-industries__exploration">
+        <div className="sds-industries__exploration-intro">
+          <p className="sds-eyebrow">Areas of exploration</p>
+          <p>We connect emerging tools to local needs, lasting value and responsible implementation.</p>
+        </div>
+        <ul aria-label="Technology areas SpenFel explores">
+          {explorationAreas.map(({ icon: Icon, name }) => (
+            <li key={name}><Icon size={16} aria-hidden="true" /><span>{name}</span></li>
+          ))}
+        </ul>
       </div>
       <p className="sds-industries__disclaimer">Areas of focus—not a list of clients or completed deployments.</p>
     </div>

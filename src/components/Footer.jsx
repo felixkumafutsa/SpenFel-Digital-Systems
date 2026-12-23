@@ -19,12 +19,13 @@ const Footer = () => {
           <p>Intelligent technology. Digital systems. Built for real-world challenges.</p>
         </div>
         <div className="sds-footer__column">
-          <h2>Education &amp; Innovation</h2>
-          <a href="/stem-robotics-education">STEM &amp; Robotics Academy</a>
-          <a href="/training">Digital Skills Lab</a>
-          <a href="/stem-robotics-education#partnership-enquiry">Institutional Partnerships</a>
-          <a href={sectionHref('projects')}>Digital Solutions</a>
-          <a href={sectionHref('about')}>About SDS</a>
+          <h2>Explore SpenFel</h2>
+          <a href="/academy">SpenFel Academy</a>
+          <a href="/academy/stem-robotics">STEM &amp; Robotics</a>
+          <a href="/academy/digital-skills">Digital Skills Lab</a>
+          <a href="/partnerships">Institutional Partnerships</a>
+          <a href={sectionHref('services')}>Digital Solutions</a>
+          <a href="/deals">Current service offers</a>
         </div>
         <div className="sds-footer__column">
           <h2>Get in touch</h2>

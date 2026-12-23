@@ -1,5 +1,5 @@
 import React from 'react';
-import { Compass, Eye, Layers3, Target, Workflow } from 'lucide-react';
+import { ChevronDown, Compass, Eye, Layers3, Target, Workflow } from 'lucide-react';
 import useCardReveal from './useCardReveal';
 
 const statements = [
@@ -35,15 +35,16 @@ const About = () => {
       </div>
       <div className="sds-about__statements" aria-label="Our Vision and Mission">
         {statements.map(({ icon: Icon, label, text }) => (
-          <article className="sds-about__statement" key={label} data-card-reveal>
-            <div className="sds-about__statement-top">
+          <details className="sds-about__statement" key={label} data-card-reveal>
+            <summary className="sds-about__statement-top">
               <span className="sds-about__statement-icon" aria-hidden="true">
                 <Icon size={22} strokeWidth={1.8} />
               </span>
               <h3>{label}</h3>
-            </div>
+              <ChevronDown className="sds-about__statement-toggle" size={20} aria-hidden="true" />
+            </summary>
             <p className="sds-about__statement-text">{text}</p>
-          </article>
+          </details>
         ))}
       </div>
       <div className="sds-about__principles-wrap">

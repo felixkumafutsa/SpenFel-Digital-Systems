@@ -28,19 +28,6 @@ const malawiDistricts = [
   'Other / Outside Malawi',
 ];
 
-const partnershipTypes = [
-  'School-Based STEM Club',
-  'After-School Technology Programme',
-  'STEM Laboratory Setup & Management',
-  'STEM Workshops & Holiday Bootcamps',
-  'Teacher Training & Capacity Development',
-  'Sponsored Community STEM Programme',
-  'Corporate Sponsorship / CSR Initiative',
-  'Digital Skills Lab Institutional Training',
-  'Custom Software / School Management System',
-  'General Institutional Collaboration',
-];
-
 const learnerRanges = [
   'Under 25 learners',
   '25 – 50 learners',
@@ -289,18 +276,16 @@ export default function PartnershipEnquiryForm({ defaultPartnershipType = '', so
 
             <div className="sds-form__row">
               <label>
-                <span>Partnership model considered <i aria-hidden="true">*</i></span>
-                <select
+                <span>Area of collaboration <i aria-hidden="true">*</i></span>
+                <input
                   name="partnershipType"
+                  type="text"
                   required
+                  maxLength={160}
+                  placeholder="Describe the support or collaboration you need"
                   value={form.partnershipType}
                   onChange={handleChange}
-                >
-                  <option value="">Select model</option>
-                  {partnershipTypes.map((pt) => (
-                    <option key={pt} value={pt}>{pt}</option>
-                  ))}
-                </select>
+                />
               </label>
 
               <label>

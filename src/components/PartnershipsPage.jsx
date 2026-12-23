@@ -105,24 +105,24 @@ const partnershipProcess = [
 
 const engagementAreas = [
   {
-    title: 'SpenFel STEM & Robotics Academy',
+    title: 'SpenFel Academy — STEM & Robotics',
     badge: 'Youth Flagship',
     lead: 'Institution-oriented STEM and robotics clubs, holiday innovation bootcamps, and school laboratory setup for young people aged 5 to 18.',
-    link: '/stem-robotics-education',
-    linkText: 'Explore STEM Academy details',
+    link: '/academy/stem-robotics',
+    linkText: 'Explore STEM & Robotics',
   },
   {
-    title: 'SpenFel Digital Skills Lab',
+    title: 'SpenFel Academy — Digital Skills Lab',
     badge: 'Practical ICT Training',
     lead: 'Professional digital literacy, full-stack software development, IoT systems engineering, and workforce digital productivity for institutions and cohorts.',
-    link: '/training',
-    linkText: 'Explore Skills Lab catalogue',
+    link: '/academy/digital-skills',
+    linkText: 'Explore Digital Skills courses',
   },
   {
     title: 'Digital Solutions & Custom Software',
     badge: 'Engineering Services',
     lead: 'Bespoke web and mobile applications, school management SaaS platforms, automated workflow systems, and secure database architecture.',
-    link: '/#projects',
+    link: '/#services',
     linkText: 'Explore Digital Solutions',
   },
 ];
@@ -160,7 +160,7 @@ export default function PartnershipsPage() {
             <div className="sds-pstat-card">
               <span className="sds-pstat-card__number">3</span>
               <strong>Core Pillars</strong>
-              <p>Digital Solutions, Skills Lab &amp; STEM Academy</p>
+              <p>Digital Solutions &amp; SpenFel Academy</p>
             </div>
             <div className="sds-pstat-card">
               <span className="sds-pstat-card__number">7</span>

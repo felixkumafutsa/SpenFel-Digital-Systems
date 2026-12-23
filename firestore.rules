@@ -136,6 +136,127 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
 
+    match /promotions/{promotionId} {
+      allow get, list: if isAdmin() || resource.data.published == true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    function isRoundedCouponDiscount(rawDiscount, discountAmount, quoteAmount) {
+      return discountAmount is int
+        && discountAmount >= 0
+        && discountAmount <= quoteAmount
+        && discountAmount > rawDiscount - 0.5
+        && discountAmount <= rawDiscount + 0.5;
+    }
+
+    function isValidCouponDiscount(data) {
+      return (
+          data.discountType == 'percent'
+          && data.discountValue is number
+          && data.discountValue > 0
+          && data.discountValue <= 100
+          && isRoundedCouponDiscount(data.quoteAmount * data.discountValue / 100.0, data.discountAmount, data.quoteAmount)
+        ) || (
+          data.discountType == 'fixed'
+          && data.discountValue is number
+          && data.discountValue > 0
+          && (
+            (data.discountValue >= data.quoteAmount && data.discountAmount == data.quoteAmount)
+            || (data.discountValue < data.quoteAmount && isRoundedCouponDiscount(data.discountValue, data.discountAmount, data.quoteAmount))
+          )
+        );
+    }
+
+    function isValidCouponApplication(applicationId, data) {
+      let promotionPath = /databases/$(database)/documents/promotions/$(data.promotionId);
+      let promotion = get(promotionPath).data;
+      return data.keys().hasAll([
+          'promotionId', 'promotionTitle', 'code', 'email', 'name', 'phone',
+          'serviceId', 'serviceTitle', 'discountType', 'discountValue',
+          'quoteAmount', 'discountAmount', 'expectedAmount', 'paymentMethod',
+          'paymentReference', 'amountPaid', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'promotionId', 'promotionTitle', 'code', 'email', 'name', 'phone',
+          'serviceId', 'serviceTitle', 'discountType', 'discountValue',
+          'quoteAmount', 'discountAmount', 'expectedAmount', 'paymentMethod',
+          'paymentReference', 'amountPaid', 'status', 'createdAt', 'updatedAt',
+          'attempts', 'adminNotes'
+        ])
+        && data.promotionId is string && data.promotionId.size() > 0 && data.promotionId.size() <= 128
+        && data.email is string && data.email.size() <= 254
+        && data.email.matches('^[a-z0-9._%+-]+@[a-z0-9.-]+\\.[a-z]{2,}$')
+        && applicationId == data.promotionId + '__' + data.email
+        && data.name is string && data.name.matches('.*\\S.*') && data.name.size() <= 120
+        && data.phone is string && data.phone.size() <= 24
+        && (data.phone == '' || (data.phone.matches('^[0-9+(). -]{7,24}$') && data.phone.matches('.*[0-9].*')))
+        && data.serviceId is string && data.serviceId.size() > 0 && data.serviceId.size() <= 128
+        && data.serviceTitle is string && data.serviceTitle.size() > 0 && data.serviceTitle.size() <= 160
+        && data.code is string && data.code.matches('^[A-Z0-9_-]{3,48}$')
+        && data.quoteAmount is int && data.quoteAmount >= 1 && data.quoteAmount <= 1000000000
+        && data.discountAmount is int && data.discountAmount >= 0
+        && data.expectedAmount is int && data.expectedAmount == data.quoteAmount - data.discountAmount
+        && data.amountPaid is int && data.amountPaid >= 1 && data.amountPaid <= 1000000000
+        && isValidCouponDiscount(data)
+        && data.paymentMethod is string && data.paymentMethod.matches('.*\\S.*') && data.paymentMethod.size() <= 80
+        && data.paymentReference is string && data.paymentReference.matches('.*\\S.*') && data.paymentReference.size() <= 120
+        && data.status == 'payment_submitted'
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time
+        && (!data.keys().hasAny(['attempts']) || (data.attempts is list && data.attempts.size() <= 20))
+        && (!data.keys().hasAny(['adminNotes']) || (data.adminNotes is string && data.adminNotes.size() <= 1200))
+        && exists(promotionPath)
+        && promotion.published == true
+        && promotion.title == data.promotionTitle
+        && promotion.code == data.code
+        && promotion.codeNormalized == data.code
+        && promotion.discountType == data.discountType
+        && promotion.discountValue == data.discountValue
+        && promotion.startsAt is timestamp
+        && promotion.endsAt is timestamp
+        && promotion.startsAt <= request.time
+        && promotion.endsAt > request.time
+        && promotion.serviceIds is list
+        && promotion.serviceIds.hasAny([data.serviceId]);
+    }
+
+    match /couponApplications/{applicationId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() || (
+        isValidCouponApplication(applicationId, request.resource.data)
+        && request.resource.data.keys().hasOnly([
+          'promotionId', 'promotionTitle', 'code', 'email', 'name', 'phone',
+          'serviceId', 'serviceTitle', 'discountType', 'discountValue',
+          'quoteAmount', 'discountAmount', 'expectedAmount', 'paymentMethod',
+          'paymentReference', 'amountPaid', 'status', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.createdAt == request.time
+      );
+      allow update: if isAdmin() || (
+        resource.data.status == 'rejected'
+        && isValidCouponApplication(applicationId, request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'promotionTitle', 'code', 'name', 'phone', 'serviceId', 'serviceTitle',
+          'discountType', 'discountValue', 'quoteAmount', 'discountAmount',
+          'expectedAmount', 'paymentMethod', 'paymentReference', 'amountPaid',
+          'status', 'updatedAt', 'reviewedAmount', 'reviewedAt', 'reviewedBy', 'adminNotes'
+        ])
+        && (!request.resource.data.keys().hasAny(['adminNotes']) || request.resource.data.adminNotes == '')
+        && !request.resource.data.keys().hasAny(['reviewedAmount', 'reviewedAt', 'reviewedBy'])
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /promotionBroadcasts/{promotionId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /serviceEnquiries/{enquiryId} {
+      allow get, list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
     function isValidLeadStatus(status) {
       return status in ['New', 'Contacted', 'Discussion', 'Proposal Submitted', 'Negotiation', 'Won', 'Lost'];
     }
@@ -425,7 +546,10 @@ service cloud.firestore {
     }
 
     match /{document=**} {
-      allow read, write: if false;
+      // Active admin accounts can read, create, update, and delete documents in
+      // every current or future collection. Public access is granted only by the
+      // collection-specific rules above.
+      allow read, write: if isAdmin();
     }
   }
 }

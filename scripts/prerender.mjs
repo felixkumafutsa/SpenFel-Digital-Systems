@@ -2,11 +2,13 @@ import { existsSync } from 'node:fs';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { loadEnv, preview } from 'vite';
-import { getPublicSeoRoutes } from './seoRoutes.mjs';
+import { getPublicSeoRoutes, resolveFirebaseProjectId } from './seoRoutes.mjs';
 import { DEFAULT_SITE_URL, normalizeSiteUrl } from '../src/seo/seoContent.js';
 
 const env = loadEnv('production', process.cwd(), 'VITE_');
 const siteUrl = normalizeSiteUrl(env.VITE_SITE_URL || process.env.VITE_SITE_URL || DEFAULT_SITE_URL);
+const projectId = await resolveFirebaseProjectId(env.VITE_FIREBASE_PROJECT_ID || process.env.VITE_FIREBASE_PROJECT_ID || '');
+const routes = await getPublicSeoRoutes({ projectId });
 const port = Number(process.env.PRERENDER_PORT || 4178);
 const baseUrl = `http://127.0.0.1:${port}`;
 const distDir = path.resolve(process.cwd(), 'dist');
@@ -47,7 +49,7 @@ const failures = [];
 try {
   browser = await launchBrowser();
 
-  for (const route of getPublicSeoRoutes()) {
+  for (const route of routes) {
     const expectedCanonical = `${siteUrl}${route.path}`;
     const page = await browser.newPage();
     try {
