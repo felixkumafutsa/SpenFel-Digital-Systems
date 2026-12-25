@@ -143,11 +143,14 @@ The admin workspace, CRM, and promotions flow can run against local Firebase emu
 2. Install the function dependencies and start Auth, Firestore, Storage, Functions, and the Emulator UI:
 
    ```bash
+   cp functions/.env.example functions/.env.local
    npm --prefix functions install
    npm run emulators
    ```
 
-   Ports: Auth `9099`, Firestore `8080`, Storage `9199`, Functions `5001`, Emulator UI `http://127.0.0.1:4000`. Firestore rules and indexes from `firestore.rules` and `firestore.indexes.json` are loaded automatically. Emulator data is in memory and resets when the emulators stop.
+   `functions/.env.local` provides local values for the function parameters so the Functions emulator does not stop to ask for them interactively.
+
+   Ports: Auth `9099`, Firestore `8080`, Storage `9199`, Functions `5001`, Emulator UI `http://127.0.0.1:4000`. Firestore rules and indexes from `firestore.rules` and `firestore.indexes.json` are loaded automatically. Emulator data is in memory and resets when the emulators stop. The emulator script pins `firebase-tools@13.35.1`, which runs on JDK 21 (set `JAVA_HOME` to override the default `/usr/lib/jvm/java-21-openjdk-amd64`); `firebase-tools@16.x` requires JDK 25 or newer.
 
 3. In a second terminal, start Vite:
 

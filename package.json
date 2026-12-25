@@ -11,7 +11,7 @@
     "generate:sitemap": "node scripts/generateSeoFiles.mjs",
     "prerender": "node scripts/prerender.mjs",
     "preview": "vite preview",
-    "emulators": "JAVA_HOME=/usr/lib/jvm/java-21-openjdk-amd64 PATH=/usr/lib/jvm/java-21-openjdk-amd64/bin:$PATH npx --yes firebase-tools@16.0.1 emulators:start --only auth,firestore,storage,functions",
+    "emulators": "JAVA_HOME=${JAVA_HOME:-/usr/lib/jvm/java-21-openjdk-amd64} PATH=\"$JAVA_HOME/bin:$PATH\" npx --yes firebase-tools@13.35.1 emulators:start --only auth,firestore,storage,functions",
     "dev:emulator": "VITE_FIREBASE_USE_EMULATORS=true vite",
     "seed:crm": "node --import ./scripts/esm-resolve-extension.mjs scripts/seedCrmEmulator.mjs",
     "seed:crm:samples": "node --import ./scripts/esm-resolve-extension.mjs scripts/seedCrmEmulator.mjs --samples",
