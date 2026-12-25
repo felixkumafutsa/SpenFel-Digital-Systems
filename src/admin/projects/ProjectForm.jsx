@@ -13,11 +13,15 @@ export default function ProjectForm({ project = null, initialValues = null, onCl
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
 
+  const projectKey = project?.id || '';
+  const initialKey = initialValues ? `${initialValues.id || ''}:${initialValues.organisationName || ''}` : '';
   useEffect(() => {
     setValues(projectToFormValues(project || initialValues || EMPTY_PROJECT));
     setErrors({});
     setNotice('');
-  }, [project, initialValues]);
+    // Live snapshot updates must not discard in-progress edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectKey, initialKey]);
 
   const setField = (name, value) => {
     setValues((current) => ({ ...current, [name]: value }));
@@ -87,6 +91,7 @@ export default function ProjectForm({ project = null, initialValues = null, onCl
             <div className="admin-field-row">
               <label className="admin-field"><span>Start date</span><input type="date" value={values.startDate} onChange={(e) => setField('startDate', e.target.value)} />{errors.startDate && <small className="crm-field-error">{errors.startDate}</small>}</label>
               <label className="admin-field"><span>Target end date</span><input type="date" value={values.targetEndDate} onChange={(e) => setField('targetEndDate', e.target.value)} />{errors.targetEndDate && <small className="crm-field-error">{errors.targetEndDate}</small>}</label>
+              <label className="admin-field"><span>Actual completion date</span><input type="date" value={values.completedAt} onChange={(e) => setField('completedAt', e.target.value)} />{errors.completedAt && <small className="crm-field-error">{errors.completedAt}</small>}</label>
             </div>
             <label className="admin-field"><span>Scope</span><textarea rows={3} maxLength={4000} value={values.scope} onChange={(e) => setField('scope', e.target.value)} /></label>
             <label className="admin-field"><span>Deliverables</span><textarea rows={3} maxLength={4000} value={values.deliverables} onChange={(e) => setField('deliverables', e.target.value)} /></label>

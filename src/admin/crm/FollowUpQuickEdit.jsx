@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { AlertCircle, CalendarClock, Check, Loader2, X } from 'lucide-react';
 import { auth } from '../../firebase';
 import { updateLeadFollowUp } from './crmService';
-import { addDaysToDateInput, toDateInputValue } from './crmUtils';
+import { addDaysToDateInput, isValidDateInput, toDateInputValue } from './crmUtils';
 import { useCrmDialog } from './CrmUi';
 
 export default function FollowUpQuickEdit({ lead, onClose, onSaved }) {
@@ -29,7 +29,7 @@ export default function FollowUpQuickEdit({ lead, onClose, onSaved }) {
       setError('Missing lead reference.');
       return;
     }
-    if (values.nextFollowUpDate && !/^\d{4}-\d{2}-\d{2}$/.test(values.nextFollowUpDate)) {
+    if (!isValidDateInput(values.nextFollowUpDate)) {
       setError('Enter a valid follow-up date.');
       return;
     }

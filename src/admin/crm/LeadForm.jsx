@@ -16,13 +16,16 @@ export default function LeadForm({ lead = null, onClose, onSaved }) {
   const [duplicates, setDuplicates] = useState([]);
   const [duplicateConfirmed, setDuplicateConfirmed] = useState(false);
 
+  const leadKey = lead?.id || '';
   useEffect(() => {
     setValues(leadToFormValues(lead || EMPTY_LEAD));
     setErrors({});
     setNotice('');
     setDuplicates([]);
     setDuplicateConfirmed(false);
-  }, [lead]);
+    // Live snapshot updates must not discard in-progress edits.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [leadKey]);
 
   const title = isEdit ? 'Edit lead' : 'Add lead';
 

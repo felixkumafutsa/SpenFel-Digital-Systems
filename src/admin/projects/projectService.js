@@ -60,6 +60,12 @@ export async function getProjectByOriginatingLead(leadId) {
   return mapDoc(snapshot.docs[0]);
 }
 
+/** Readiness must not depend on the visible page of the projects list. */
+export async function findTsogoloProject() {
+  const snapshot = await getDocs(collection(projectDb, DELIVERY_PROJECTS_COLLECTION));
+  return snapshot.docs.map(mapDoc).find((item) => /tsogolo\s+lathu/i.test(`${item.name || ''} ${item.clientName || ''}`)) || null;
+}
+
 export async function createDeliveryProject(values, userId) {
   const payload = sanitizeProject(values, userId);
   const ref = await addDoc(collection(projectDb, DELIVERY_PROJECTS_COLLECTION), {
@@ -90,17 +96,31 @@ export async function createProjectFromLead(lead, userId, overrides = {}) {
   const leadRef = doc(projectDb, CRM_LEADS_COLLECTION, lead.id);
 
   const result = await runTransaction(projectDb, async (tx) => {
+    // Firestore requires every read to happen before the first write.
     const existing = await tx.get(projectRef);
+    const leadSnap = await tx.get(leadRef);
     if (existing.exists()) {
       return { id: existing.id, created: false };
     }
+    // Defensive fallback for older/manual records: if the lead already points to a
+    // converted project, do not create a duplicate.
+    const linkedProjectId = leadSnap.exists() ? normalizeText(leadSnap.data()?.convertedProjectId) : '';
+    if (linkedProjectId && linkedProjectId !== projectId) {
+      const linkedRef = doc(projectDb, DELIVERY_PROJECTS_COLLECTION, linkedProjectId);
+      const linkedSnap = await tx.get(linkedRef);
+      if (linkedSnap.exists()) {
+        return { id: linkedSnap.id, created: false };
+      }
+    }
+
+    const estimatedValue = Number(lead.estimatedValue);
     const payload = sanitizeProject({
       name: `${normalizeText(lead.organisationName) || 'Client'} project`,
       clientName: normalizeText(lead.organisationName),
       status: 'Proposed',
       scope: normalizeText(lead.opportunityDescription),
       notes: [lead.productService ? `Service: ${lead.productService}` : '', lead.generalNotes ? `Lead notes: ${lead.generalNotes}` : ''].filter(Boolean).join('\n'),
-      contractValue: lead.estimatedValue == null ? '' : String(lead.estimatedValue),
+      contractValue: Number.isFinite(estimatedValue) && estimatedValue >= 0 ? estimatedValue : '',
       currency: normalizeText(lead.currency) || 'MWK',
       originatingLeadId: lead.id,
       ...overrides,
@@ -115,7 +135,6 @@ export async function createProjectFromLead(lead, userId, overrides = {}) {
     });
 
     // Best-effort link marker on the lead (non-authoritative; project.originatingLeadId is authoritative).
-    const leadSnap = await tx.get(leadRef);
     if (leadSnap.exists()) {
       tx.update(leadRef, {
         convertedProjectId: projectId,

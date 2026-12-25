@@ -1,10 +1,13 @@
 import { deleteApp } from 'firebase/app';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import {
+  addDoc,
   collection,
   doc,
   getDoc,
   getDocs,
+  limit,
+  query,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -24,6 +27,9 @@ import {
   collectDedupeKeys,
   sanitizeLead,
 } from '../src/admin/crm/crmUtils.js';
+
+import { DEFAULT_BASE_CURRENCY, DEFAULT_CATEGORIES, DEFAULT_FUNDS } from '../src/admin/finance/financeConstants.js';
+import { toDateInputValue } from '../src/admin/finance/financeUtils.js';
 
 const seedSamples = process.argv.includes('--samples') || process.env.CRM_SEED_SAMPLES === 'true';
 
@@ -373,6 +379,92 @@ async function seedSampleLeads(db, adminUid) {
   return { created, skipped };
 }
 
+function slug(value) {
+  return String(value || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+async function seedFinanceSetup(db, adminUid) {
+  const summary = { categories: 0, funds: 0, policies: 0, accounts: 0, skipped: 0 };
+
+  for (const category of DEFAULT_CATEGORIES) {
+    const id = `default-${slug(category.type)}-${slug(category.name)}`;
+    const ref = doc(db, 'financeCategories', id);
+    if ((await getDoc(ref)).exists()) { summary.skipped += 1; continue; }
+    await setDoc(ref, {
+      name: category.name,
+      type: category.type,
+      active: true,
+      isDefault: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: adminUid,
+      updatedBy: adminUid,
+    });
+    summary.categories += 1;
+  }
+
+  for (const fund of DEFAULT_FUNDS) {
+    const id = `default-${slug(fund.name)}`;
+    const ref = doc(db, 'financeFunds', id);
+    if ((await getDoc(ref)).exists()) { summary.skipped += 1; continue; }
+    await setDoc(ref, {
+      name: fund.name,
+      code: fund.code,
+      allocationPercent: fund.allocationPercent,
+      active: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: adminUid,
+      updatedBy: adminUid,
+    });
+    summary.funds += 1;
+  }
+
+  const policyId = 'default-income-allocation';
+  const policyRef = doc(db, 'financeAllocationPolicies', policyId);
+  if ((await getDoc(policyRef)).exists()) {
+    summary.skipped += 1;
+  } else {
+    await setDoc(policyRef, {
+      name: 'Default 10/20/70 income allocation',
+      effectiveDate: toDateInputValue(new Date()),
+      baseCurrency: DEFAULT_BASE_CURRENCY,
+      active: true,
+      isDefault: true,
+      allocations: DEFAULT_FUNDS.map((f) => ({ name: f.name, percent: f.allocationPercent })),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: adminUid,
+      updatedBy: adminUid,
+    });
+    summary.policies += 1;
+  }
+
+  // Seed a default book/account only when none exist; never seed transactions/entries.
+  const existingAccounts = await getDocs(query(collection(db, 'financeAccounts'), limit(1)));
+  if (!existingAccounts.empty) {
+    summary.skipped += 1;
+  } else {
+    await addDoc(collection(db, 'financeAccounts'), {
+      name: 'Main Cash Book',
+      type: 'Cash',
+      currency: DEFAULT_BASE_CURRENCY,
+      openingBalance: 0,
+      openingDate: toDateInputValue(new Date()),
+      notes: 'Default local finance book. Confirm opening balance before posting real transactions.',
+      active: true,
+      isDefault: true,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: adminUid,
+      updatedBy: adminUid,
+    });
+    summary.accounts += 1;
+  }
+
+  return summary;
+}
+
 async function main() {
   console.log('Checking local Firebase emulators...');
   await ensureEmulators();
@@ -390,15 +482,19 @@ async function main() {
     const backfill = await backfillLeads(db, adminUid);
     console.log(`  Scanned ${backfill.scanned} lead(s); updated ${backfill.updated}.`);
 
+    console.log('Seeding finance setup (account/book + defaults; no transactions)...');
+    const finance = await seedFinanceSetup(db, adminUid);
+    console.log(`  Finance setup: ${finance.accounts} account(s), ${finance.funds} fund(s), ${finance.categories} categor(ies), ${finance.policies} policy(ies) created; ${finance.skipped} existing/default item(s) skipped.`);
+
     if (seedSamples) {
       console.log('Seeding sample leads (deterministic IDs; existing samples are left untouched)...');
       const samples = await seedSampleLeads(db, adminUid);
       console.log(`  Created ${samples.created}; skipped ${samples.skipped} existing sample(s).`);
     } else {
-      console.log('Sample leads were not requested. Re-run with --samples to add the demo pipeline.');
+      console.log('Sample leads were not requested. No CRM/finance transaction data was seeded. Re-run with --samples to add the demo lead pipeline only.');
     }
 
-    console.log('CRM emulator seed complete.');
+    console.log('Emulator seed complete (CRM + finance setup, no transaction data).');
   } finally {
     await deleteApp(app);
   }

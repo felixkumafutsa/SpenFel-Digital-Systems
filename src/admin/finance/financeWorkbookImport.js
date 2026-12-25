@@ -3,21 +3,21 @@ import { DEFAULT_BASE_CURRENCY } from './financeConstants';
 import { computeFundShares, normalizeText, roundMoney } from './financeUtils';
 
 const HEADER_ALIASES = {
-  row: ['row', '#', 'no', 'no.'],
-  date: ['date', 'transactiondate', 'txdate'],
-  reference: ['ref', 'reference', 'referenceno', 'reference#', 'refno'],
-  description: ['description', 'details', 'narration', 'memo'],
-  cashIn: ['cashin', 'in', 'moneyin', 'credit', 'amountin', 'income'],
-  cashOut: ['cashout', 'out', 'moneyout', 'debit', 'amountout', 'expense'],
-  fee: ['fee', 'fees', 'charge', 'charges', 'bankfee'],
+  row: ['row', '#', 'no', 'no.', 'sno', 'srno'],
+  date: ['date', 'transactiondate', 'txdate', 'txndate', 'valuedate', 'postingdate', 'entrydate'],
+  reference: ['ref', 'reference', 'referenceno', 'referencenumber', 'reference#', 'refno', 'txnref', 'transactionref', 'receiptno'],
+  description: ['description', 'details', 'narration', 'memo', 'particulars', 'particular', 'transactiondescription'],
+  cashIn: ['cashin', 'in', 'moneyin', 'credit', 'amountin', 'income', 'receipts', 'receiptamount', 'deposit'],
+  cashOut: ['cashout', 'out', 'moneyout', 'debit', 'amountout', 'expense', 'payments', 'paymentamount', 'withdrawal'],
+  fee: ['fee', 'fees', 'charge', 'charges', 'bankfee', 'bankcharges'],
   // normHeader("Savings +/-") becomes "savings" (punctuation is stripped).
   savingsDelta: ['savings', 'savingsdelta', 'savingsmovement', 'savingschange'],
   sustainabilityDelta: ['sustainability', 'sustainabilitydelta', 'sustainabilitymovement', 'sustainabilitychange'],
   upkeepDelta: ['upkeep', 'upkeepdelta', 'upkeepmovement', 'upkeepchange'],
-  savingsBal: ['savingsbal', 'savingsbalance', 'savingsbal.'],
-  sustainabilityBal: ['sustainabilitybal', 'sustainabilitybalance', 'sustainabilitybal.'],
-  upkeepBal: ['upkeepbal', 'upkeepbalance', 'upkeepbal.'],
-  totalCash: ['totalcash', 'cashbalance', 'balance', 'totalbalance'],
+  savingsBal: ['savingsbal', 'savingsbalance'],
+  sustainabilityBal: ['sustainabilitybal', 'sustainabilitybalance'],
+  upkeepBal: ['upkeepbal', 'upkeepbalance'],
+  totalCash: ['totalcash', 'cashbalance', 'balance', 'totalbalance', 'closingcash'],
 };
 
 function normHeader(value) {
@@ -33,15 +33,38 @@ function detectColumnMap(headers) {
       if (aliases.includes(n) && map[field] == null) map[field] = index;
     }
   });
-  // fallback: positional hints for common workbook shape
-  const byIncludes = (needle, used = []) => headers.findIndex((h, i) => !used.includes(i) && normHeader(h).includes(needle));
-  if (map.date == null) map.date = headers.findIndex((h) => normHeader(h) === 'date');
+  // Fallback for titles such as "Cash In (MWK)" or "Total balance".
+  const byIncludes = (needle) => headers.findIndex((h) => normHeader(h).includes(needle));
+  if (map.date == null) map.date = normHeader(headers[0]) === 'date' ? 0 : byIncludes('date');
   if (map.reference == null) map.reference = byIncludes('ref');
   if (map.description == null) map.description = byIncludes('description');
   if (map.cashIn == null) map.cashIn = byIncludes('cashin');
   if (map.cashOut == null) map.cashOut = byIncludes('cashout');
-  if (map.fee == null) map.fee = headers.findIndex((h) => normHeader(h) === 'fee');
+  if (map.fee == null) map.fee = headers.findIndex((h) => normHeader(h).includes('fee'));
   return map;
+}
+
+function scoreHeaderRow(headers) {
+  const map = detectColumnMap(headers);
+  const core = [map.date, map.description, map.cashIn, map.cashOut].filter((index) => index != null).length;
+  const supporting = [map.reference, map.fee, map.savingsDelta, map.sustainabilityDelta, map.upkeepDelta, map.totalCash]
+    .filter((index) => index != null).length;
+  return core * 3 + supporting;
+}
+
+function findHeaderRow(rows) {
+  let bestIndex = 0;
+  let bestScore = -1;
+  const limit = Math.min(rows.length, 20);
+  for (let index = 0; index < limit; index += 1) {
+    const headers = (rows[index] || []).map((value) => String(value ?? '').trim());
+    const score = scoreHeaderRow(headers);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  }
+  return { index: bestIndex, score: bestScore, headers: (rows[bestIndex] || []).map((h) => String(h ?? '').trim()), mapping: detectColumnMap((rows[bestIndex] || []).map((h) => String(h ?? '').trim())) };
 }
 
 export function parseMoney(value) {
@@ -99,9 +122,17 @@ export function parseWorkbookDate(value) {
   return { iso: '', raw, unresolved: true };
 }
 
-function isTotalsRow(cells) {
-  const joined = cells.map((c) => String(c ?? '').toLowerCase()).join(' ');
-  return /\b(total|closing balance|closing)\b/.test(joined);
+function isTotalsRow(cells, mapping) {
+  const candidates = [
+    cells.find((cell) => String(cell ?? '').trim() !== ''),
+    mapping.date == null ? '' : cells[mapping.date],
+    mapping.reference == null ? '' : cells[mapping.reference],
+  ].map((value) => String(value ?? '').trim().toLowerCase());
+  return candidates.some((value) => (
+    /^(grand\s+)?total\b/.test(value)
+    || /^closing\b/.test(value)
+    || /^balance\s+c\/?f\b/.test(value)
+  ));
 }
 
 function isEmptyRow(cells) {
@@ -154,20 +185,23 @@ function looksLikeDuplicate(a, b) {
 
 export function parseWorkbookFile(fileData, fileName = '') {
   const workbook = XLSX.read(fileData, { type: 'array', cellDates: true, raw: false });
-  const sheetName = workbook.SheetNames[0];
-  const sheet = workbook.Sheets[sheetName];
-  const rows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: false });
-  if (!rows.length) return { rows: [], headers: [], sheetName, mapping: {}, issues: [{ level: 'error', message: 'The file is empty.' }] };
-
-  // find header row (first row containing date/description/ref)
-  let headerIndex = 0;
-  for (let i = 0; i < Math.min(rows.length, 10); i += 1) {
-    const cells = (rows[i] || []).map((c) => normHeader(c));
-    const score = ['date', 'description', 'ref', 'reference', 'cashin', 'cashout'].filter((k) => cells.some((c) => c.includes(k))).length;
-    if (score >= 2) { headerIndex = i; break; }
+  const sheets = workbook.SheetNames.map((name) => {
+    const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { header: 1, defval: '', raw: false, blankrows: true });
+    return { name, rows, header: findHeaderRow(rows) };
+  }).filter((sheet) => sheet.rows.some((row) => !isEmptyRow(row)));
+  if (!sheets.length) {
+    return {
+      rows: [], headers: [], sheetName: '', headerRowNumber: 1, mapping: {},
+      issues: [{ level: 'error', message: 'The file is empty.' }],
+    };
   }
-  const headers = (rows[headerIndex] || []).map((h) => String(h ?? '').trim());
-  const mapping = detectColumnMap(headers);
+
+  // Choose the sheet that actually looks like a cashbook, not just the first tab.
+  sheets.sort((a, b) => b.header.score - a.header.score || b.rows.length - a.rows.length);
+  const best = sheets[0];
+  const { rows } = best;
+  const { headers, mapping, index: headerIndex } = best.header;
+  const sheetName = best.name;
   const issues = [];
   if (mapping.description == null) issues.push({ level: 'warning', message: 'Description column was not detected confidently.' });
   if (mapping.date == null) issues.push({ level: 'warning', message: 'Date column was not detected confidently.' });
@@ -177,7 +211,7 @@ export function parseWorkbookFile(fileData, fileName = '') {
   for (let i = headerIndex + 1; i < rows.length; i += 1) {
     const row = rows[i] || [];
     if (isEmptyRow(row)) continue;
-    if (isTotalsRow(row)) continue;
+    if (isTotalsRow(row, mapping)) continue;
     const get = (key) => (mapping[key] == null ? '' : row[mapping[key]]);
     const dateInfo = parseWorkbookDate(get('date'));
     const reference = String(get('reference') ?? '').trim();
@@ -235,7 +269,7 @@ export function parseWorkbookFile(fileData, fileName = '') {
     });
   }
 
-  return { rows: parsed, headers, sheetName, mapping, issues };
+  return { rows: parsed, headers, sheetName, headerRowNumber: headerIndex + 1, mapping, issues };
 }
 
 function txDedupKey(row, accountId) {
@@ -244,14 +278,19 @@ function txDedupKey(row, accountId) {
   return [accountId || '', ref, row.date || '', row.type || '', String(roundMoney(row.amount || 0)), String(roundMoney(row.fee || 0))].join('|');
 }
 
-export function analyzeWorkbookRows(rows, { existingTransactions = [], accountId = '', selectedPolicy = null } = {}) {
+export function analyzeWorkbookRows(rows, { existingTransactions = [], accountId = '', selectedPolicy = null, funds = [], feeFundId = '' } = {}) {
   const existingKeys = new Set();
   for (const tx of existingTransactions) {
-    const ref = normalizeRef(tx.reference || tx.receiptRefs || '');
-    if (!ref) continue;
-    const key = [tx.accountId || '', ref.toLowerCase(), tx.date || '', tx.type || '', String(roundMoney(Number(tx.baseAmount || 0))), String(roundMoney(Number(tx.feeAmount || 0)))].join('|');
-    existingKeys.add(key);
+    const refs = String([tx.reference, tx.receiptRefs].filter(Boolean).join(', '))
+      .split(/[,;|]/)
+      .map(normalizeRef)
+      .filter(Boolean);
+    for (const ref of refs) {
+      const key = [tx.accountId || '', ref.toLowerCase(), tx.date || '', tx.type || '', String(roundMoney(Number(tx.baseAmount || 0))), String(roundMoney(Number(tx.feeAmount || 0)))].join('|');
+      existingKeys.add(key);
+    }
   }
+  const knownFunds = new Set((Array.isArray(funds) ? funds : []).map((fund) => String(fund?.name || '').trim()).filter(Boolean));
 
   const seenKeys = new Map();
   let prevBalances = null;
@@ -264,8 +303,19 @@ export function analyzeWorkbookRows(rows, { existingTransactions = [], accountId
     if (!row.referenceNormalized) warnings.push('Reference is missing/TBC.');
     if (!row.description) issues.push('Description is missing.');
     if (!row.amount || row.amount <= 0) issues.push('Amount must be greater than zero.');
+    if ((row.cashIn || 0) > 0 && (row.cashOut || 0) > 0) issues.push('Cash In and Cash Out are both populated; split this into two rows.');
+    if (row.type === 'Income') {
+      if (!selectedPolicy) issues.push('Select an income allocation policy before importing.');
+      else if (!(selectedPolicy.allocations || []).length) issues.push('The selected income policy has no fund allocations.');
+      if ((row.fee || 0) > 0 && !feeFundId) issues.push('Select an income fee fund.');
+    }
     if (row.type === 'Expense' && !row.fundId) issues.push('Could not determine expense fund.');
     if (row.type === 'Transfer' && (!row.fromFundId || !row.toFundId || row.fromFundId === row.toFundId)) issues.push('Could not determine transfer funds.');
+    if (knownFunds.size > 0) {
+      const rowFunds = [row.fundId, row.fromFundId, row.toFundId].filter(Boolean);
+      const unknown = rowFunds.filter((name) => !knownFunds.has(name));
+      if (unknown.length) warnings.push(`Fund not configured in Finance setup: ${Array.from(new Set(unknown)).join(', ')}.`);
+    }
     if (row.type === 'Income' && selectedPolicy && (selectedPolicy.allocations || []).length) {
       const shares = computeFundShares(row.amount, selectedPolicy.allocations || []);
       for (const share of shares) {
@@ -363,7 +413,17 @@ export function analyzeWorkbookRows(rows, { existingTransactions = [], accountId
   return { rows: result, summary };
 }
 
-export function buildImportTransactions(analyzedRows, { accountId, currency = DEFAULT_BASE_CURRENCY, allocationPolicyId = '', allocationPolicyName = '' } = {}) {
+function stableImportKey(value) {
+  let hash = 2166136261;
+  const text = String(value || '');
+  for (let index = 0; index < text.length; index += 1) {
+    hash ^= text.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16).padStart(8, '0');
+}
+
+export function buildImportTransactions(analyzedRows, { accountId, currency = DEFAULT_BASE_CURRENCY, allocationPolicyId = '', allocationPolicyName = '', feeFundId = '' } = {}) {
   return analyzedRows
     .filter((row) => row.action === 'import')
     .map((row) => ({
@@ -375,6 +435,8 @@ export function buildImportTransactions(analyzedRows, { accountId, currency = DE
       currency,
       amount: row.amount,
       feeAmount: row.fee || 0,
+      feeFundId: row.type === 'Income' ? feeFundId : (row.type === 'Transfer' ? (row.fromFundId || '') : (row.fundId || '')),
+      importKey: stableImportKey([accountId || '', row.sourceFileName || '', row.sourceRowNumber || ''].join('|')),
       accountId,
       categoryId: '',
       fundId: row.fundId || '',

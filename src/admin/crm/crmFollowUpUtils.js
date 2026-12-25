@@ -1,4 +1,4 @@
-import { normalizeText } from './crmUtils';
+import { isValidDateInput, normalizeText } from './crmUtils';
 
 export const NEXT_ACTION_MAX = 240;
 export const GENERAL_NOTES_MAX = 4000;
@@ -7,7 +7,7 @@ export function buildFollowUpPayload(values = {}) {
   const rawDate = normalizeText(values.nextFollowUpDate);
   return {
     nextAction: normalizeText(values.nextAction).slice(0, NEXT_ACTION_MAX),
-    nextFollowUpDate: /^\d{4}-\d{2}-\d{2}$/.test(rawDate) ? rawDate : '',
+    nextFollowUpDate: isValidDateInput(rawDate) ? rawDate : '',
     generalNotes: normalizeText(values.generalNotes).slice(0, GENERAL_NOTES_MAX),
   };
 }

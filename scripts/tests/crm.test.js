@@ -17,6 +17,7 @@ import {
   isDueToday,
   isOverdue,
   isUpcoming,
+  isValidDateInput,
   leadsToCsv,
   matchesLeadFilters,
   matchesLeadSearch,
@@ -208,6 +209,9 @@ test('validates required fields, formats, and follow-up dates', () => {
   assert.equal(validateLead({ ...EMPTY_LEAD, organisationName: 'Acme', phone: 'abc' }).phone, 'Enter a valid phone number.');
   assert.equal(validateLead({ ...EMPTY_LEAD, organisationName: 'Acme', website: 'not a url' }).website, 'Enter a valid website URL.');
   assert.equal(validateLead({ ...EMPTY_LEAD, organisationName: 'Acme', nextFollowUpDate: '15/06/2026' }).nextFollowUpDate, 'Enter a valid follow-up date.');
+  assert.equal(isValidDateInput('2026-02-30'), false);
+  assert.equal(isValidDateInput('2026-02-28'), true);
+  assert.equal(validateLead({ ...EMPTY_LEAD, organisationName: 'Acme', nextFollowUpDate: '2026-02-30' }).nextFollowUpDate, 'Enter a valid follow-up date.');
 });
 
 test('escapes CSV values and exports lead headers', () => {

@@ -23,6 +23,7 @@ test('follow-up payload normalizes action, date, and notes', () => {
     generalNotes: 'Agreed scope',
   });
   assert.equal(buildFollowUpPayload({ nextFollowUpDate: 'tomorrow' }).nextFollowUpDate, '');
+  assert.equal(buildFollowUpPayload({ nextFollowUpDate: '2026-02-30' }).nextFollowUpDate, '');
 });
 
 test('follow-up activity detects and describes note-only changes', () => {

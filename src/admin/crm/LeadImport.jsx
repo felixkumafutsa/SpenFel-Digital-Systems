@@ -4,6 +4,7 @@ import { auth } from '../../firebase';
 import { findDuplicateKeyMatches, importLeads } from './crmService';
 import { IMPORT_TARGET_FIELDS } from './crmConstants';
 import {
+  applyMappingSelection,
   assessImportRows,
   guessMapping,
   parseWorkbook,
@@ -32,6 +33,8 @@ export default function LeadImport({ onClose, onImported }) {
   const [fileName, setFileName] = useState('');
   const [headers, setHeaders] = useState([]);
   const [rows, setRows] = useState([]);
+  const [headerRowNumber, setHeaderRowNumber] = useState(1);
+  const [sheetName, setSheetName] = useState('');
   const [mapping, setMapping] = useState({});
   const [records, setRecords] = useState([]);
   const [invalidEntries, setInvalidEntries] = useState([]);
@@ -44,33 +47,43 @@ export default function LeadImport({ onClose, onImported }) {
 
   const previewRecords = useMemo(() => {
     if (!headers.length) return [];
-    const preview = assessImportRows({ rows: rows.slice(0, 25), headers, mapping });
+    const preview = assessImportRows({ rows: rows.slice(0, 25), headers, mapping, headerRowNumber });
     return preview.validEntries.concat(preview.invalidEntries).sort((a, b) => a.rowIndex - b.rowIndex).map((entry) => entry);
-  }, [rows, headers, mapping]);
+  }, [rows, headers, mapping, headerRowNumber]);
 
-  const handleFile = async (file) => {
+  const handleFile = async (event) => {
+    const file = event.target.files?.[0];
     if (!file) return;
     const name = file.name.toLowerCase();
-    if (!name.endsWith('.xlsx') && !name.endsWith('.csv')) {
-      setError('Please upload a .xlsx or .csv file.');
-      return;
-    }
     setError('');
     try {
+      if (!name.endsWith('.xlsx') && !name.endsWith('.csv')) {
+        setError('Please upload a .xlsx or .csv file.');
+        return;
+      }
       const buffer = await file.arrayBuffer();
       const parsed = parseWorkbook(buffer);
       if (parsed.headers.length === 0) {
         setError('The file appears to be empty.');
         return;
       }
+      if (parsed.rows.length === 0) {
+        setError(`Found the header row on row ${parsed.headerRowNumber || 1}, but no data rows underneath it.`);
+        return;
+      }
       setFileName(file.name);
+      setSheetName(parsed.sheetName || '');
+      setHeaderRowNumber(parsed.headerRowNumber || 1);
       setHeaders(parsed.headers);
       setRows(parsed.rows);
       setMapping(guessMapping(parsed.headers));
       setStep('map');
     } catch (err) {
       console.error('Failed to parse file:', err);
-      setError('Could not read the file. Please check that it is a valid .xlsx or .csv file.');
+      setError(`Could not read the file: ${err?.message || 'check that it is a valid .xlsx or .csv file.'}`);
+    } finally {
+      // Allow the same file to be selected again after a correction or retry.
+      event.target.value = '';
     }
   };
 
@@ -84,9 +97,9 @@ export default function LeadImport({ onClose, onImported }) {
     setChecking(true);
     setError('');
     try {
-      const initial = assessImportRows({ rows, headers, mapping });
+      const initial = assessImportRows({ rows, headers, mapping, headerRowNumber });
       const existingKeyMap = await findDuplicateKeyMatches(initial.validEntries.map((entry) => entry.record));
-      const assessed = assessImportRows({ rows, headers, mapping, existingKeyMap });
+      const assessed = assessImportRows({ rows, headers, mapping, existingKeyMap, headerRowNumber });
 
       const selection = {};
       assessed.validEntries.forEach((entry) => { selection[entry.rowIndex] = !entry.isDuplicate; });
@@ -181,7 +194,7 @@ export default function LeadImport({ onClose, onImported }) {
                 }}
               >
                 <FileUp size={16} /> Choose file
-                <input ref={fileInputRef} type="file" accept=".xlsx,.csv" onChange={(e) => handleFile(e.target.files?.[0])} />
+                <input ref={fileInputRef} type="file" accept=".xlsx,.csv" onChange={handleFile} />
               </label>
               <button type="button" className="admin-button admin-button--quiet" onClick={downloadTemplate}><Download size={16} /> Download template</button>
             </div>
@@ -190,12 +203,16 @@ export default function LeadImport({ onClose, onImported }) {
 
         {step === 'map' && (
           <div className="crm-import-step">
-            <p><strong>{fileName}</strong> — {rows.length} data row(s) found. Map spreadsheet columns to CRM fields.</p>
+            <p>
+              <strong>{fileName}</strong> — {rows.length} data row(s) found
+              {sheetName ? ` on sheet “${sheetName}”` : ''}. Header detected on row {headerRowNumber}.
+              Map spreadsheet columns to CRM fields.
+            </p>
             <div className="crm-mapping-grid">
               {headers.map((header) => (
                 <label key={header} className="admin-field">
                   <span>{header}</span>
-                  <select value={mapping[header] || ''} onChange={(e) => setMapping((current) => ({ ...current, [header]: e.target.value }))}>
+                  <select value={mapping[header] || ''} onChange={(e) => setMapping((current) => applyMappingSelection(current, header, e.target.value))}>
                     <option value="">Do not import</option>
                     {IMPORT_TARGET_FIELDS.map((field) => <option key={field.key} value={field.key}>{field.label}{field.required ? ' *' : ''}</option>)}
                   </select>

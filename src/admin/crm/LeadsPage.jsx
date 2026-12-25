@@ -81,14 +81,15 @@ export default function LeadsPage({ initialView = 'kanban' }) {
   const [dragOverStatus, setDragOverStatus] = useState('');
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
+    const text = searchInput.trim();
+    const timer = window.setTimeout(() => setSearch(text.length === 1 ? '' : text), 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
 
   useEffect(() => {
     setPage(1);
     setPageCursors([null]);
-  }, [search, filters, sort, refreshKey]);
+  }, [search, filters, sort]);
 
   useEffect(() => {
     const handleShortcut = (event) => {
@@ -465,11 +466,14 @@ export default function LeadsPage({ initialView = 'kanban' }) {
         <div className="crm-toolbar crm-toolbar--board">
           {view !== 'followups' && (
             <>
-              <label className="crm-search">
-                <Search size={16} />
-                <input ref={searchRef} value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search leads…" aria-label="Search leads" aria-keyshortcuts="Slash" spellCheck={false} />
-                <kbd className="crm-search__kbd" aria-hidden="true">/</kbd>
-              </label>
+              <div className="crm-search-wrap">
+                <label className="crm-search">
+                  <Search size={16} />
+                  <input ref={searchRef} value={searchInput} onChange={(event) => setSearchInput(event.target.value)} placeholder="Search leads…" aria-label="Search leads" aria-keyshortcuts="Slash" spellCheck={false} />
+                  <kbd className="crm-search__kbd" aria-hidden="true">/</kbd>
+                </label>
+                {searchInput.trim().length === 1 && <small className="crm-field-error">Type at least 2 characters to search.</small>}
+              </div>
               <button
                 type="button"
                 className={`admin-button admin-button--quiet crm-filter-toggle${showFilters ? ' is-active' : ''}`}

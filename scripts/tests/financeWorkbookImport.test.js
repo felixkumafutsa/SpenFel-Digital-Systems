@@ -55,9 +55,51 @@ test('detects duplicates within a file and skips them by default', () => {
 
 test('builds import payloads only for selected rows', () => {
   const parsed = parseWorkbookFile(makeWorkbook(rows), 'books.xlsx');
-  const analysis = analyzeWorkbookRows(parsed.rows, { existingTransactions: [], accountId: 'acc1' });
+  const policy = { id: 'policy1', name: '10/20/70', allocations: [{ name: 'Savings', percent: 10 }, { name: 'Sustainability', percent: 20 }, { name: 'Upkeep', percent: 70 }] };
+  const analysis = analyzeWorkbookRows(parsed.rows, { existingTransactions: [], accountId: 'acc1', selectedPolicy: policy });
   const imports = buildImportTransactions(analysis.rows, { accountId: 'acc1', allocationPolicyId: 'policy1', allocationPolicyName: '10/20/70' });
   assert.equal(imports.length, analysis.summary.ready + analysis.summary.warnings);
   assert.equal(imports[0].source, 'workbook-import');
   assert.equal(imports[1].allocationPolicyId, 'policy1');
+  assert.match(imports[1].importKey, /^[a-f0-9]{8}$/);
+  const repeated = buildImportTransactions(analysis.rows, { accountId: 'acc1', allocationPolicyId: 'policy1', allocationPolicyName: '10/20/70' });
+  assert.deepEqual(repeated.map((row) => row.importKey), imports.map((row) => row.importKey));
+});
+
+test('selects the cashbook sheet and header row, preserving real row numbers', () => {
+  const workbook = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ['Finance notes'],
+    ['Ask client for confirmed opening balances'],
+  ]), 'Notes');
+  XLSX.utils.book_append_sheet(workbook, XLSX.utils.aoa_to_sheet([
+    ['Cashbook 2026'],
+    [''],
+    headers,
+    rows[1],
+    ['', '', '', '', '', '', '', '', '', '', '', '', ''],
+    rows[2],
+    rows[5],
+  ]), 'Cashbook');
+  const buffer = XLSX.write(workbook, { type: 'array', bookType: 'xlsx' });
+
+  const parsed = parseWorkbookFile(buffer, 'books.xlsx');
+  assert.equal(parsed.sheetName, 'Cashbook');
+  assert.equal(parsed.headerRowNumber, 3);
+  assert.deepEqual(parsed.rows.map((row) => row.sourceRowNumber), [4, 6]);
+});
+
+test('flags income rows without an allocation policy or fee fund', () => {
+  const parsed = parseWorkbookFile(makeWorkbook(rows), 'books.xlsx');
+  const policy = { id: 'policy1', name: '10/20/70', allocations: [{ name: 'Savings', percent: 10 }, { name: 'Sustainability', percent: 20 }, { name: 'Upkeep', percent: 70 }] };
+  const noPolicy = analyzeWorkbookRows(parsed.rows, { existingTransactions: [], accountId: 'acc1' });
+  const income = noPolicy.rows.find((row) => row.type === 'Income');
+  assert.ok(income.issues.some((issue) => /allocation policy/i.test(issue)));
+
+  const incomeWithFee = { ...income, fee: 20 };
+  const noFeeFund = analyzeWorkbookRows([incomeWithFee], { existingTransactions: [], accountId: 'acc1', selectedPolicy: policy });
+  assert.ok(noFeeFund.rows[0].issues.some((issue) => /fee fund/i.test(issue)));
+
+  const funded = analyzeWorkbookRows([incomeWithFee], { existingTransactions: [], accountId: 'acc1', selectedPolicy: policy, feeFundId: 'Savings' });
+  assert.equal(funded.rows[0].issues.some((issue) => /fee fund/i.test(issue)), false);
 });

@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AlertCircle, Briefcase, Plus, RefreshCw, Search } from 'lucide-react';
-import { subscribeDeliveryProjects } from './projectService';
-import { DELIVERY_PROJECT_STATUSES } from './projectConstants';
+import { findTsogoloProject, subscribeDeliveryProjects } from './projectService';
+import { DELIVERY_PROJECTS_PAGE_SIZE, DELIVERY_PROJECT_STATUSES } from './projectConstants';
 import { formatDate, formatMoneyOrDash } from './projectUtils';
 import { getTsogoloReadiness } from '../finance/financeSetupNotes';
 import ProjectForm from './ProjectForm';
@@ -15,6 +15,8 @@ export default function ProjectsPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [pageSize, setPageSize] = useState(DELIVERY_PROJECTS_PAGE_SIZE);
+  const [tsogoloProject, setTsogoloProject] = useState(null);
 
   useEffect(() => {
     setState((current) => ({ ...current, status: 'loading', error: '' }));
@@ -23,8 +25,19 @@ export default function ProjectsPage() {
     }, (error) => {
       console.error('Failed to load delivery projects:', error);
       setState({ status: 'error', records: [], error: 'Could not load delivery projects. Check your connection and permissions.' });
-    });
+    }, { pageSize });
     return unsubscribe;
+  }, [refreshKey, pageSize]);
+
+  useEffect(() => {
+    let cancelled = false;
+    findTsogoloProject().then((project) => {
+      if (!cancelled) setTsogoloProject(project);
+    }).catch((error) => {
+      console.warn('Could not check Tsogolo readiness:', error);
+      if (!cancelled) setTsogoloProject(null);
+    });
+    return () => { cancelled = true; };
   }, [refreshKey]);
 
   const filtered = useMemo(() => {
@@ -37,7 +50,10 @@ export default function ProjectsPage() {
     });
   }, [state.records, queryText, statusFilter]);
 
-  const tsogoloReadiness = useMemo(() => getTsogoloReadiness(state.records), [state.records]);
+  const tsogoloReadiness = useMemo(
+    () => getTsogoloReadiness(tsogoloProject ? [tsogoloProject] : state.records),
+    [tsogoloProject, state.records],
+  );
 
   return (
     <>
@@ -104,6 +120,11 @@ export default function ProjectsPage() {
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {state.status === 'ready' && state.records.length >= pageSize && (
+          <div className="crm-list-footer">
+            <button type="button" className="admin-button admin-button--quiet" onClick={() => setPageSize((size) => size + DELIVERY_PROJECTS_PAGE_SIZE)}>Load more projects</button>
           </div>
         )}
       </section>

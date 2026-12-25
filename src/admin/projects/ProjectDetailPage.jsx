@@ -20,7 +20,8 @@ import { formatMoney } from '../finance/financeUtils';
 import { buildProjectCosts } from '../finance/financeCorrectionUtils';
 
 function DetailItem({ label, value, children }) {
-  return <div className="crm-detail-item"><dt>{label}</dt><dd>{children || value || '—'}</dd></div>;
+  const content = children !== undefined && children !== null && children !== false ? children : value;
+  return <div className="crm-detail-item"><dt>{label}</dt><dd>{content ?? '—'}</dd></div>;
 }
 
 const EMPTY_TASK = { title: '', description: '', assignee: '', status: 'To do', priority: 'Medium', startDate: '', dueDate: '' };
@@ -79,14 +80,15 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
     if (!projectId) return undefined;
     const unsubTasks = subscribeProjectTasks(projectId, setTasks, (error) => console.error(error));
     const unsubMilestones = subscribeProjectMilestones(projectId, setMilestones, (error) => console.error(error));
-    const unsubTx = subscribeFinanceTransactions(setTransactions, (error) => console.error(error));
+    const unsubTx = subscribeFinanceTransactions(setTransactions, (error) => console.error(error), { projectId, max: 500 });
     return () => { unsubTasks(); unsubMilestones(); unsubTx(); };
   }, [projectId]);
 
   const project = projectState.project;
   const linkedTransactions = useMemo(() => transactions.filter((tx) => tx.projectId === projectId), [transactions, projectId]);
   const costSummary = useMemo(() => buildProjectCosts(transactions, projectId), [transactions, projectId]);
-  const budget = Number(project?.budgetAmount);
+  const hasBudget = project?.budgetAmount != null && project.budgetAmount !== '';
+  const budget = hasBudget ? Number(project.budgetAmount) : NaN;
   const remaining = Number.isFinite(budget) ? budget - costSummary.actual : null;
 
   const activity = useMemo(() => {
@@ -146,12 +148,24 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
   };
 
   const quickUpdateTask = async (task, patch) => {
-    try { await updateProjectTask(task.id, { ...task, ...patch }, auth.currentUser?.uid || null); }
-    catch (error) { console.error(error); notify('Could not update task.', 'error'); }
+    try {
+      await updateProjectTask(task.id, { ...task, ...patch }, auth.currentUser?.uid || null);
+      return true;
+    } catch (error) {
+      console.error(error);
+      notify('Could not update task. Your changes were kept in the editor.', 'error');
+      return false;
+    }
   };
   const quickUpdateMilestone = async (milestone, patch) => {
-    try { await updateProjectMilestone(milestone.id, { ...milestone, ...patch }, auth.currentUser?.uid || null); }
-    catch (error) { console.error(error); notify('Could not update milestone.', 'error'); }
+    try {
+      await updateProjectMilestone(milestone.id, { ...milestone, ...patch }, auth.currentUser?.uid || null);
+      return true;
+    } catch (error) {
+      console.error(error);
+      notify('Could not update milestone. Your changes were kept in the editor.', 'error');
+      return false;
+    }
   };
 
   const startTaskEdit = (task) => {
@@ -161,9 +175,10 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
   const saveTaskEdit = async (task) => {
     const errors = validateTask(taskDraft);
     if (Object.keys(errors).length) return notify(Object.values(errors)[0], 'error');
-    await quickUpdateTask(task, taskDraft);
-    setEditingTaskId('');
-    notify('Task updated.', 'success');
+    if (await quickUpdateTask(task, taskDraft)) {
+      setEditingTaskId('');
+      notify('Task updated.', 'success');
+    }
   };
   const startMilestoneEdit = (milestone) => {
     setEditingMilestoneId(milestone.id);
@@ -172,9 +187,10 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
   const saveMilestoneEdit = async (milestone) => {
     const errors = validateMilestone(milestoneDraft);
     if (Object.keys(errors).length) return notify(Object.values(errors)[0], 'error');
-    await quickUpdateMilestone(milestone, milestoneDraft);
-    setEditingMilestoneId('');
-    notify('Milestone updated.', 'success');
+    if (await quickUpdateMilestone(milestone, milestoneDraft)) {
+      setEditingMilestoneId('');
+      notify('Milestone updated.', 'success');
+    }
   };
 
   if (projectState.status === 'loading') return <CrmSkeleton variant="detail" count={4} />;
@@ -219,7 +235,7 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
               <DetailItem label="Status"><span className={`crm-badge crm-badge--${tone(project.status)}`}>{project.status || 'Proposed'}</span></DetailItem>
               <DetailItem label="Client" value={project.clientName} />
               <DetailItem label="Owner" value={project.ownerId} />
-              <DetailItem label="Team" value={(project.teamMemberIds || []).join(', ')} />
+              <DetailItem label="Team" value={Array.isArray(project.teamMemberIds) ? project.teamMemberIds.join(', ') : String(project.teamMemberIds || '')} />
               <DetailItem label="Start date" value={formatDate(project.startDate)} />
               <DetailItem label="Target end" value={formatDate(project.targetEndDate)} />
             </dl>
@@ -229,7 +245,7 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
             <div className="admin-card__heading"><div><p className="admin-kicker">COMMERCIALS</p><h2>Budget and value</h2></div></div>
             <dl className="crm-detail-list">
               <DetailItem label="Contract value" value={project.contractValue != null ? formatCurrency(project.contractValue, project.currency) : '—'} />
-              <DetailItem label="Budget" value={project.budgetAmount != null ? formatCurrency(project.budgetAmount, project.currency) : '—'} />
+              <DetailItem label="Budget" value={hasBudget ? formatCurrency(budget, project.currency) : '—'} />
               <DetailItem label="Actual cost (posted)">{formatMoney(costSummary.actual, project.currency || 'MWK')}</DetailItem>
               <DetailItem label="Remaining budget">{remaining == null ? '—' : <span className={remaining < 0 ? 'finance-amount is-negative' : 'finance-amount is-positive'}>{formatMoney(remaining, project.currency || 'MWK')}</span>}</DetailItem>
               <DetailItem label="Originating lead">{project.originatingLeadId ? <Link className="crm-link" to={`/admin/crm/leads/${project.originatingLeadId}`}>{project.originatingLeadId}</Link> : '—'}</DetailItem>
@@ -260,7 +276,7 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
         <section className="admin-card crm-detail-full">
           <div className="admin-card__heading"><div><p className="admin-kicker">TASKS</p><h2>Tasks</h2></div><span className="admin-count">{tasks.length}</span></div>
           <form className="crm-inline-form" onSubmit={submitTask}>
-            <input className="admin-input" placeholder="Task title" value={taskForm.title} onChange={(e) => setTaskForm((c) => ({ ...c, title: e.target.value }))} />
+            <input className="admin-input" placeholder="Task title" maxLength={200} value={taskForm.title} onChange={(e) => setTaskForm((c) => ({ ...c, title: e.target.value }))} />
             <input className="admin-input" placeholder="Assignee" value={taskForm.assignee} onChange={(e) => setTaskForm((c) => ({ ...c, assignee: e.target.value }))} />
             <select className="admin-input" value={taskForm.status} onChange={(e) => setTaskForm((c) => ({ ...c, status: e.target.value }))}>{TASK_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select>
             <select className="admin-input" value={taskForm.priority} onChange={(e) => setTaskForm((c) => ({ ...c, priority: e.target.value }))}>{TASK_PRIORITIES.map((s) => <option key={s} value={s}>{s}</option>)}</select>
@@ -273,7 +289,7 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
               {tasks.map((task) => (
                 editingTaskId === task.id ? (
                   <tr key={task.id}>
-                    <td><input className="admin-input" value={taskDraft.title} onChange={(e) => setTaskDraft((c) => ({ ...c, title: e.target.value }))} /><input className="admin-input" style={{ marginTop: 8 }} placeholder="Description" value={taskDraft.description} onChange={(e) => setTaskDraft((c) => ({ ...c, description: e.target.value }))} /></td>
+                    <td><input className="admin-input" maxLength={200} value={taskDraft.title} onChange={(e) => setTaskDraft((c) => ({ ...c, title: e.target.value }))} /><input className="admin-input" style={{ marginTop: 8 }} placeholder="Description" maxLength={4000} value={taskDraft.description} onChange={(e) => setTaskDraft((c) => ({ ...c, description: e.target.value }))} /></td>
                     <td><input className="admin-input" value={taskDraft.assignee} onChange={(e) => setTaskDraft((c) => ({ ...c, assignee: e.target.value }))} /></td>
                     <td><select className="crm-inline-select" value={taskDraft.status} onChange={(e) => setTaskDraft((c) => ({ ...c, status: e.target.value }))}>{TASK_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></td>
                     <td><select className="crm-inline-select" value={taskDraft.priority} onChange={(e) => setTaskDraft((c) => ({ ...c, priority: e.target.value }))}>{TASK_PRIORITIES.map((s) => <option key={s} value={s}>{s}</option>)}</select></td>
@@ -300,10 +316,10 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
         <section className="admin-card crm-detail-full">
           <div className="admin-card__heading"><div><p className="admin-kicker">MILESTONES</p><h2>Milestones</h2></div><span className="admin-count">{milestones.length}</span></div>
           <form className="crm-inline-form" onSubmit={submitMilestone}>
-            <input className="admin-input" placeholder="Milestone title" value={milestoneForm.title} onChange={(e) => setMilestoneForm((c) => ({ ...c, title: e.target.value }))} />
+            <input className="admin-input" placeholder="Milestone title" maxLength={200} value={milestoneForm.title} onChange={(e) => setMilestoneForm((c) => ({ ...c, title: e.target.value }))} />
             <input className="admin-input" type="date" value={milestoneForm.dueDate} onChange={(e) => setMilestoneForm((c) => ({ ...c, dueDate: e.target.value }))} />
             <select className="admin-input" value={milestoneForm.status} onChange={(e) => setMilestoneForm((c) => ({ ...c, status: e.target.value }))}>{MILESTONE_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select>
-            <input className="admin-input" placeholder="Deliverable" value={milestoneForm.deliverable} onChange={(e) => setMilestoneForm((c) => ({ ...c, deliverable: e.target.value }))} />
+            <input className="admin-input" placeholder="Deliverable" maxLength={2000} value={milestoneForm.deliverable} onChange={(e) => setMilestoneForm((c) => ({ ...c, deliverable: e.target.value }))} />
             <button type="submit" className="admin-button admin-button--quiet" disabled={savingMilestone}>{savingMilestone ? <Loader2 className="admin-spin" size={15} /> : <Plus size={15} />} Add</button>
           </form>
           {milestoneError && <div className="crm-field-error">{milestoneError}</div>}
@@ -312,10 +328,10 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
               {milestones.map((m) => (
                 editingMilestoneId === m.id ? (
                   <tr key={m.id}>
-                    <td><input className="admin-input" value={milestoneDraft.title} onChange={(e) => setMilestoneDraft((c) => ({ ...c, title: e.target.value }))} /></td>
+                    <td><input className="admin-input" maxLength={200} value={milestoneDraft.title} onChange={(e) => setMilestoneDraft((c) => ({ ...c, title: e.target.value }))} /></td>
                     <td><input className="admin-input" type="date" value={milestoneDraft.dueDate} onChange={(e) => setMilestoneDraft((c) => ({ ...c, dueDate: e.target.value }))} /></td>
                     <td><select className="crm-inline-select" value={milestoneDraft.status} onChange={(e) => setMilestoneDraft((c) => ({ ...c, status: e.target.value }))}>{MILESTONE_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}</select></td>
-                    <td><input className="admin-input" value={milestoneDraft.deliverable} onChange={(e) => setMilestoneDraft((c) => ({ ...c, deliverable: e.target.value }))} /></td>
+                    <td><input className="admin-input" maxLength={2000} value={milestoneDraft.deliverable} onChange={(e) => setMilestoneDraft((c) => ({ ...c, deliverable: e.target.value }))} /></td>
                     <td className="finance-row-actions"><button type="button" className="admin-icon-button" aria-label="Save milestone" onClick={() => saveMilestoneEdit(m)}><Check size={15} /></button><button type="button" className="admin-icon-button" aria-label="Cancel milestone edit" onClick={() => setEditingMilestoneId('')}><X size={15} /></button></td>
                   </tr>
                 ) : (
@@ -338,7 +354,7 @@ export default function ProjectDetailPage({ projectId: projectIdProp }) {
           <section className="admin-card">
             <div className="admin-card__heading"><div><p className="admin-kicker">BUDGET</p><h2>Budget vs actual</h2></div></div>
             <dl className="crm-detail-list">
-              <DetailItem label="Budget">{project.budgetAmount != null ? formatCurrency(project.budgetAmount, project.currency) : '—'}</DetailItem>
+              <DetailItem label="Budget">{hasBudget ? formatCurrency(budget, project.currency) : '—'}</DetailItem>
               <DetailItem label="Actual cost (posted)">{formatMoney(costSummary.actual, project.currency || 'MWK')}</DetailItem>
               <DetailItem label="Remaining">{remaining == null ? '—' : <span className={remaining < 0 ? 'finance-amount is-negative' : 'finance-amount is-positive'}>{formatMoney(remaining, project.currency || 'MWK')}</span>}</DetailItem>
               <DetailItem label="Cost records">{costSummary.costCount}</DetailItem>

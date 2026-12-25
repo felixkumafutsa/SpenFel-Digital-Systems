@@ -53,7 +53,10 @@ const IMPORT_HEADERS = [
 ];
 
 export function normalizeHeader(value) {
-  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  return String(value || '')
+    .toLowerCase()
+    .replace(/\s*\(\d+\)\s*$/, '')
+    .replace(/[^a-z0-9]/g, '');
 }
 
 export function guessMapping(headers) {
@@ -63,6 +66,50 @@ export function guessMapping(headers) {
     if (key && !Object.values(mapping).includes(key)) mapping[header] = key;
   });
   return mapping;
+}
+
+/** Keep duplicate spreadsheet headings addressable and visible in the mapping UI. */
+function makeUniqueHeaders(headers) {
+  const counts = new Map();
+  return headers.map((header, index) => {
+    const base = normalizeText(header) || `Column ${index + 1}`;
+    const count = (counts.get(base) || 0) + 1;
+    counts.set(base, count);
+    return count === 1 ? base : `${base} (${count})`;
+  });
+}
+
+function headerScore(headers) {
+  const mapping = guessMapping(headers);
+  const targets = Object.values(mapping);
+  const named = headers.filter((header) => normalizeText(header)).length;
+  return targets.length + (targets.includes('organisationName') ? 3 : 0) + Math.min(named, 12) / 100;
+}
+
+function findHeaderRow(rows) {
+  let bestIndex = 0;
+  let bestScore = -1;
+  const limit = Math.min(rows.length, 20);
+  for (let index = 0; index < limit; index += 1) {
+    const headers = (rows[index] || []).map((value) => normalizeText(value));
+    const score = headerScore(headers);
+    if (score > bestScore) {
+      bestScore = score;
+      bestIndex = index;
+    }
+  }
+  return { index: bestIndex, score: bestScore };
+}
+
+/** Prevent two spreadsheet columns from silently writing to the same CRM field. */
+export function applyMappingSelection(mapping, header, target) {
+  const next = { ...mapping, [header]: target };
+  if (target) {
+    Object.keys(next).forEach((key) => {
+      if (key !== header && next[key] === target) next[key] = '';
+    });
+  }
+  return next;
 }
 
 function pad2(value) {
@@ -161,14 +208,32 @@ function canonicalize(value, options, fallback = '') {
 
 export function parseWorkbook(fileBuffer) {
   const workbook = XLSXNamespace.read(fileBuffer, { type: 'array', cellDates: true, cellNF: false, cellText: false });
-  const sheetName = workbook.SheetNames[0];
-  if (!sheetName) return { headers: [], rows: [] };
-  const sheet = workbook.Sheets[sheetName];
-  const rows = XLSXNamespace.utils.sheet_to_json(sheet, { header: 1, defval: '', raw: true, blankrows: false });
-  if (rows.length === 0) return { headers: [], rows: [] };
-  const headers = rows[0].map((header, index) => normalizeText(header) || `Column ${index + 1}`);
-  const dataRows = rows.slice(1).filter((row) => row.some((cell) => normalizeText(cell) !== ''));
-  return { headers, rows: dataRows };
+  const sheets = workbook.SheetNames.map((name) => {
+    const rows = XLSXNamespace.utils.sheet_to_json(workbook.Sheets[name], {
+      header: 1,
+      defval: '',
+      raw: true,
+      // Keep blank rows in place so row numbers stay aligned with the spreadsheet.
+      blankrows: true,
+    });
+    return { name, rows, header: findHeaderRow(rows) };
+  }).filter((sheet) => sheet.rows.length > 0);
+  if (!sheets.length) return { headers: [], rows: [], sheetName: '', headerRowNumber: 1 };
+
+  sheets.sort((a, b) => b.header.score - a.header.score || b.rows.length - a.rows.length);
+  const best = sheets[0];
+  const rawHeaders = (best.rows[best.header.index] || []).map((value) => normalizeText(value));
+  const headers = makeUniqueHeaders(rawHeaders);
+  const headerRowNumber = best.header.index + 1;
+  const dataRows = best.rows.slice(best.header.index + 1)
+    .map((row, index) => {
+      const dataRow = [...row];
+      // Preserve the real spreadsheet row number even when blank rows were skipped.
+      dataRow.rowNumber = headerRowNumber + index + 1;
+      return dataRow;
+    })
+    .filter((row) => row.some((cell) => normalizeText(cell) !== ''));
+  return { headers, rows: dataRows, sheetName: best.name, headerRowNumber };
 }
 
 export function buildImportRecord(row, headers, mapping) {
@@ -221,14 +286,14 @@ function uniqueMatches(existingKeyMap, keys) {
  * are either importable or flagged as duplicates (existing record or earlier
  * row in the same file).
  */
-export function assessImportRows({ rows = [], headers = [], mapping = {}, existingKeyMap = new Map() } = {}) {
+export function assessImportRows({ rows = [], headers = [], mapping = {}, existingKeyMap = new Map(), headerRowNumber = 1 } = {}) {
   const totalRows = rows.length;
   const validEntries = [];
   const invalidEntries = [];
   const seenKeys = new Map();
 
   rows.forEach((row, index) => {
-    const rowIndex = index + 2;
+    const rowIndex = Number(row?.rowNumber) || headerRowNumber + index + 1;
     const record = buildImportRecord(row, headers, mapping);
     const errors = validateLead(record);
     if (!normalizeText(record.organisationName) || Object.keys(errors).length > 0) {

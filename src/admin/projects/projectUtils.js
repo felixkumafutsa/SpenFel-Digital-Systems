@@ -65,6 +65,14 @@ export function parseMoney(value) {
   return Number.isFinite(num) && num >= 0 ? num : NaN;
 }
 
+export function isValidDateInput(value) {
+  const text = normalizeText(value);
+  if (!text) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && toDateInputValue(date) === text;
+}
+
 export function validateProject(values) {
   const errors = {};
   if (!normalizeText(values.name)) errors.name = 'Project name is required.';
@@ -77,9 +85,12 @@ export function validateProject(values) {
   if (Number.isNaN(budgetAmount)) errors.budgetAmount = 'Budget must be a non-negative number.';
   const start = normalizeText(values.startDate);
   const target = normalizeText(values.targetEndDate);
-  if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) errors.startDate = 'Enter a valid start date.';
-  if (target && !/^\d{4}-\d{2}-\d{2}$/.test(target)) errors.targetEndDate = 'Enter a valid target end date.';
+  const completed = normalizeText(values.completedAt);
+  if (!isValidDateInput(start)) errors.startDate = 'Enter a valid start date.';
+  if (!isValidDateInput(target)) errors.targetEndDate = 'Enter a valid target end date.';
+  if (!isValidDateInput(completed)) errors.completedAt = 'Enter a valid completion date.';
   if (start && target && start > target) errors.targetEndDate = 'Target end date cannot be before the start date.';
+  if (start && completed && start > completed) errors.completedAt = 'Completion date cannot be before the start date.';
   return errors;
 }
 
@@ -97,7 +108,7 @@ export function sanitizeProject(values, userId) {
     teamMemberIds,
     startDate: normalizeText(values.startDate),
     targetEndDate: normalizeText(values.targetEndDate),
-    completedAt: status === 'Completed' ? (normalizeText(values.completedAt) || normalizeText(values.targetEndDate) || '') : '',
+    completedAt: status === 'Completed' ? normalizeText(values.completedAt) : '',
     scope: normalizeText(values.scope),
     deliverables: normalizeText(values.deliverables),
     notes: normalizeText(values.notes),
@@ -141,6 +152,8 @@ export function projectFromLead(lead) {
 export function validateTask(values) {
   const errors = {};
   if (!normalizeText(values.title)) errors.title = 'Task title is required.';
+  else if (normalizeText(values.title).length > 200) errors.title = 'Task title must be 200 characters or fewer.';
+  if (normalizeText(values.description).length > 4000) errors.description = 'Task description must be 4000 characters or fewer.';
   if (values.status && !TASK_STATUSES.includes(values.status)) errors.status = 'Select a valid task status.';
   if (values.priority && !TASK_PRIORITIES.includes(values.priority)) errors.priority = 'Select a valid priority.';
   return errors;
@@ -149,6 +162,9 @@ export function validateTask(values) {
 export function validateMilestone(values) {
   const errors = {};
   if (!normalizeText(values.title)) errors.title = 'Milestone title is required.';
+  else if (normalizeText(values.title).length > 200) errors.title = 'Milestone title must be 200 characters or fewer.';
+  if (normalizeText(values.deliverable).length > 2000) errors.deliverable = 'Deliverable must be 2000 characters or fewer.';
+  if (normalizeText(values.acceptanceNotes).length > 2000) errors.acceptanceNotes = 'Acceptance notes must be 2000 characters or fewer.';
   if (values.status && !MILESTONE_STATUSES.includes(values.status)) errors.status = 'Select a valid milestone status.';
   return errors;
 }

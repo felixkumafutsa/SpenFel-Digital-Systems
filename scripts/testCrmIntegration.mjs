@@ -156,8 +156,13 @@ async function main() {
       assert.equal(after.nextAction, 'Updated call');
       assert.equal(after.nextFollowUpDate, addDaysToDateInput(today, 2));
       const activities = await collectActivities(id);
-      assert.ok(activities.some((activity) => activity.activityType === 'Follow-up'));
-      assert.ok(activities.some((activity) => activity.subject === 'Lead updated' && activity.description.includes('Next action: Initial call → Updated call')));
+      assert.ok(activities.some((activity) => (
+        activity.activityType === 'Follow-up'
+        && activity.subject === 'Follow-up updated'
+        && activity.description.includes('Next action: Updated call')
+      )));
+      // Follow-up-only edits get one engagement activity, not a duplicate generic update.
+      assert.equal(activities.some((activity) => activity.subject === 'Lead updated' && /Next action:/.test(activity.description)), false);
     });
 
     await test('updateLeadFollowUp updates the next action and records history', async () => {

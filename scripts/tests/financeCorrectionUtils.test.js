@@ -7,6 +7,7 @@ import {
   buildReversalEntries,
   isPostedFinanceStatus,
 } from '../../src/admin/finance/financeCorrectionUtils.js';
+import { validateTransaction } from '../../src/admin/finance/financeUtils.js';
 
 test('reversal entries mirror directions and keep amounts', () => {
   const entries = [
@@ -62,4 +63,17 @@ test('correction summary reports original net effect', () => {
   assert.equal(summary.net, 980);
   assert.equal(isPostedFinanceStatus('Reconciled'), true);
   assert.equal(isPostedFinanceStatus('Void'), false);
+});
+
+test('income fees require an explicit funding source', () => {
+  const values = {
+    date: '2026-12-21',
+    type: 'Income',
+    accountId: 'account-1',
+    amount: '1000',
+    allocationPolicyId: 'policy-1',
+    feeAmount: '20',
+  };
+  assert.equal(validateTransaction(values).feeFundId, 'Select the fund to deduct the income fee from.');
+  assert.equal(validateTransaction({ ...values, feeFundId: 'Savings' }).feeFundId, undefined);
 });

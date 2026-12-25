@@ -17,6 +17,7 @@ const EMPTY_CORRECTION = {
   type: 'Expense',
   amount: '',
   feeAmount: '',
+  feeFundId: '',
   accountId: '',
   categoryId: '',
   fundId: '',
@@ -57,6 +58,7 @@ export default function FinanceTransactionDetail({
     type: transaction.type === 'Income' ? 'Expense' : (transaction.type || 'Expense'),
     amount: transaction.baseAmount != null ? String(transaction.baseAmount) : '',
     feeAmount: transaction.feeAmount != null ? String(transaction.feeAmount) : '',
+    feeFundId: transaction.feeFundId || '',
     accountId: transaction.accountId || '',
     fundId: transaction.fundId || '',
     fromFundId: transaction.fromFundId || '',
@@ -72,7 +74,17 @@ export default function FinanceTransactionDetail({
   const canCorrect = ['Posted', 'Reconciled'].includes(transaction.status) && !transaction.reversalOf && !transaction.replacesTransactionId;
 
   const setField = (name, value) => {
-    setCorrection((current) => ({ ...current, [name]: value }));
+    setCorrection((current) => {
+      const next = { ...current, [name]: value };
+      if (name === 'type') {
+        const keepFund = ['Expense', 'Adjustment', 'Opening balance'].includes(value);
+        next.fundId = keepFund ? current.fundId : '';
+        next.fromFundId = value === 'Transfer' ? current.fromFundId : '';
+        next.toFundId = value === 'Transfer' ? current.toFundId : '';
+        if (value !== 'Income') next.allocationPolicyId = '';
+      }
+      return next;
+    });
     if (errors[name]) setErrors((current) => ({ ...current, [name]: '' }));
   };
 
@@ -229,6 +241,15 @@ export default function FinanceTransactionDetail({
                 <label className="admin-field"><span>Account <i>*</i></span><select value={correction.accountId} onChange={(e) => setField('accountId', e.target.value)}><option value="">Select account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>{errors.accountId && <small className="crm-field-error">{errors.accountId}</small>}</label>
                 <label className="admin-field"><span>Reference</span><input value={correction.reference} onChange={(e) => setField('reference', e.target.value)} /></label>
                 <label className="admin-field"><span>Fee</span><input type="number" min="0" step="0.01" value={correction.feeAmount} onChange={(e) => setField('feeAmount', e.target.value)} /></label>
+                {Number(correction.feeAmount) > 0 && (
+                  <label className="admin-field"><span>Fee fund {correction.type === 'Income' && <i>*</i>}</span>
+                    <select value={correction.feeFundId} onChange={(e) => setField('feeFundId', e.target.value)}>
+                      <option value="">{correction.type === 'Income' ? 'Select fund' : 'Use primary fund'}</option>
+                      {funds.map((f) => <option key={f.id} value={f.name}>{f.name}</option>)}
+                    </select>
+                    {errors.feeFundId && <small className="crm-field-error">{errors.feeFundId}</small>}
+                  </label>
+                )}
               </div>
               <label className="admin-field"><span>Description</span><input value={correction.description} onChange={(e) => setField('description', e.target.value)} /></label>
               {correction.type === 'Income' && (

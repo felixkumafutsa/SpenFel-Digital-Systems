@@ -308,6 +308,14 @@ export function formatCurrency(amount, currency = DEFAULT_CURRENCY) {
   }
 }
 
+export function isValidDateInput(value) {
+  const text = normalizeText(value);
+  if (!text) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) return false;
+  const date = new Date(`${text}T00:00:00`);
+  return !Number.isNaN(date.getTime()) && toDateInputValue(date) === text;
+}
+
 export function validateLead(values) {
   const errors = {};
   const organisationName = normalizeText(values.organisationName);
@@ -341,12 +349,8 @@ export function validateLead(values) {
   }
 
   const nextFollowUpDate = normalizeText(values.nextFollowUpDate);
-  if (nextFollowUpDate && !/^\d{4}-\d{2}-\d{2}$/.test(nextFollowUpDate)) {
+  if (!isValidDateInput(nextFollowUpDate)) {
     errors.nextFollowUpDate = 'Enter a valid follow-up date.';
-  }
-
-  if (status === 'Lost' && !normalizeText(values.lossReason) && normalizeText(values.lossReason) !== '') {
-    // loss reason is optional
   }
 
   return errors;

@@ -202,7 +202,7 @@ export default function FollowUpsView({ buckets, loading, error, horizon, onRefr
             <p className="crm-followups__subtitle">
               {total === 0
                 ? 'No follow-ups need attention right now.'
-                : `${total} follow-up${total === 1 ? '' : 's'} need attention within the next ${horizon} days.`}
+                : `${total} follow-up${total === 1 ? '' : 's'} are overdue or due within the next ${horizon} days.`}
             </p>
           </div>
         </div>

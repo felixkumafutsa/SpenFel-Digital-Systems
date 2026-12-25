@@ -75,6 +75,7 @@ const EMPTY_TX = {
   currency: DEFAULT_BASE_CURRENCY,
   amount: '',
   feeAmount: '',
+  feeFundId: '',
   accountId: '',
   categoryId: '',
   fundId: '',
@@ -152,6 +153,7 @@ export default function FinancePage() {
   const [txErrors, setTxErrors] = useState({});
 
   const receiptInputRef = useRef(null);
+  const workbookInputRef = useRef(null);
   const [receiptFile, setReceiptFile] = useState(null);
   const [receiptPreviewUrl, setReceiptPreviewUrl] = useState('');
   const [extractingReceipt, setExtractingReceipt] = useState(false);
@@ -162,6 +164,7 @@ export default function FinancePage() {
   const [workbookFile, setWorkbookFile] = useState(null);
   const [workbookAccountId, setWorkbookAccountId] = useState('');
   const [workbookPolicyId, setWorkbookPolicyId] = useState('');
+  const [workbookFeeFundId, setWorkbookFeeFundId] = useState('');
   const [workbookData, setWorkbookData] = useState(null);
   const [workbookAnalysis, setWorkbookAnalysis] = useState(null);
   const [workbookError, setWorkbookError] = useState('');
@@ -198,10 +201,10 @@ export default function FinancePage() {
   }, [policies, workbookPolicyId]);
   useEffect(() => {
     if (!workbookData) return;
-    const policy = policies.find((p) => p.id === workbookPolicyId) || policies[0] || null;
-    const analysis = analyzeWorkbookRows(workbookData.rows, { existingTransactions: transactions, accountId: workbookAccountId, selectedPolicy: policy });
+    const policy = policies.find((p) => p.id === workbookPolicyId) || null;
+    const analysis = analyzeWorkbookRows(workbookData.rows, { existingTransactions: transactions, accountId: workbookAccountId, selectedPolicy: policy, funds, feeFundId: workbookFeeFundId });
     setWorkbookAnalysis(analysis);
-  }, [workbookData, workbookAccountId, workbookPolicyId, policies, transactions]);
+  }, [workbookData, workbookAccountId, workbookPolicyId, workbookFeeFundId, policies, transactions, funds]);
 
   useEffect(() => {
     if (!txForm.fundId && funds[0]?.name) {
@@ -227,7 +230,7 @@ export default function FinancePage() {
   const unreconciledCount = transactions.filter((tx) => tx.status === 'Posted').length;
   const draftCount = transactions.filter((tx) => tx.status === 'Draft').length;
 
-  const selectedPolicy = policies.find((p) => p.id === txForm.allocationPolicyId) || policies[0] || null;
+  const selectedPolicy = policies.find((p) => p.id === txForm.allocationPolicyId) || null;
   const allocationPreview = useMemo(() => {
     if (txForm.type !== 'Income') return [];
     const amount = Number(txForm.amount);
@@ -309,7 +312,16 @@ export default function FinancePage() {
   };
 
   const setTxField = (name, value) => {
-    setTxForm((current) => ({ ...current, [name]: value }));
+    setTxForm((current) => {
+      const next = { ...current, [name]: value };
+      if (name === 'type') {
+        const keepFund = ['Expense', 'Adjustment', 'Opening balance'].includes(value);
+        next.fundId = keepFund ? current.fundId : '';
+        next.fromFundId = value === 'Transfer' ? current.fromFundId : '';
+        next.toFundId = value === 'Transfer' ? current.toFundId : '';
+      }
+      return next;
+    });
     setTxErrors((current) => {
       if (!current[name]) return current;
       const next = { ...current };
@@ -462,13 +474,15 @@ export default function FinancePage() {
       const parsed = parseWorkbookFile(buffer, file.name);
       setWorkbookData(parsed);
       if (parsed.issues.some((i) => i.level === 'error')) setWorkbookError(parsed.issues.find((i) => i.level === 'error').message);
-      notify(`Parsed ${parsed.rows.length} row(s) from ${parsed.sheetName || file.name}.`, 'success');
+      notify(`Parsed ${parsed.rows.length} row(s) from ${parsed.sheetName || file.name} (header row ${parsed.headerRowNumber || 1}).`, 'success');
     } catch (err) {
       console.error('Workbook parse failed:', err);
       setWorkbookError(err?.message || 'Could not parse the workbook.');
       setWorkbookData(null);
     } finally {
       setWorkbusy(false);
+      // Allow the same workbook to be selected again after a correction or retry.
+      if (workbookInputRef.current) workbookInputRef.current.value = '';
     }
   };
 
@@ -489,19 +503,26 @@ export default function FinancePage() {
       currency: DEFAULT_BASE_CURRENCY,
       allocationPolicyId: workbookPolicyId,
       allocationPolicyName: policies.find((p) => p.id === workbookPolicyId)?.name || '',
+      feeFundId: workbookFeeFundId,
     });
     if (!selected.length) return notify('No rows are selected for import.', 'error');
     if (!workbookAccountId) return notify('Select the account to post these rows to.', 'error');
+    if (selected.some((tx) => tx.type === 'Income' && !tx.allocationPolicyId)) {
+      return notify('Select an income policy before importing income rows.', 'error');
+    }
+    if (selected.some((tx) => tx.type === 'Income' && (tx.feeAmount || 0) > 0 && !tx.feeFundId)) {
+      return notify('Select the fund to deduct imported income fees from.', 'error');
+    }
     setImporting(true);
     try {
-      const ids = await importFinanceTransactions(selected, {
+      const { importedIds, skippedIds } = await importFinanceTransactions(selected, {
         userId: auth.currentUser?.uid || null,
         accountId: workbookAccountId,
         currency: DEFAULT_BASE_CURRENCY,
         policies,
         funds,
       });
-      notify(`Imported ${ids.length} transaction(s).`, 'success');
+      notify(`Imported ${importedIds.length} transaction(s).${skippedIds.length ? ` ${skippedIds.length} already-imported row(s) skipped.` : ''}`, 'success');
       setWorkbookFile(null);
       setWorkbookData(null);
       setWorkbookAnalysis(null);
@@ -1007,6 +1028,16 @@ export default function FinancePage() {
                     </label>
                   )}
 
+                  {Number(txForm.feeAmount) > 0 && (
+                    <label className="admin-field"><span>Fee deducted from {txForm.type === 'Income' && <i>*</i>}</span>
+                      <select value={txForm.feeFundId} onChange={(e) => setTxField('feeFundId', e.target.value)}>
+                        <option value="">{txForm.type === 'Income' ? 'Select fund' : (txForm.fundId || 'Use primary fund')}</option>
+                        {funds.map((f) => <option key={f.id} value={f.name}>{f.name}</option>)}
+                      </select>
+                      {txErrors.feeFundId && <small className="crm-field-error">{txErrors.feeFundId}</small>}
+                    </label>
+                  )}
+
                   <label className="admin-field"><span>Notes <small>(optional)</small></span><textarea rows={3} value={txForm.notes} onChange={(e) => setTxField('notes', e.target.value)} placeholder="Internal note, receipt context, reconciliation note..." /></label>
                 </div>
               </div>
@@ -1039,7 +1070,7 @@ export default function FinancePage() {
                           ))}
                         </div>
                       ) : (
-                        <p className="crm-muted" style={{ margin: 0 }}>Enter an amount and select a policy to preview the fund split.</p>
+                        <p className="crm-muted" style={{ margin: 0 }}>{selectedPolicy ? 'Enter an amount to preview the fund split.' : 'Select an allocation policy before saving income.'}</p>
                       )}
                     </div>
                   )}
@@ -1069,14 +1100,15 @@ export default function FinancePage() {
         <section className="admin-card crm-detail-full">
           <div className="admin-card__heading">
             <div><p className="admin-kicker">WORKBOOK IMPORT</p><h2>Import cashbook (.xlsx / .csv)</h2></div>
-            <span className="crm-muted">Preview and smart checks run before anything is saved.</span>
+            <span className="crm-muted">Preview and smart checks run before anything is saved. Duplicates are unchecked by default; select one only to force an import.</span>
           </div>
 
           <div className="finance-import-controls finance-workbook-controls">
-            <input id="finance-workbook-input" className="finance-file-input" type="file" accept=".xlsx,.xls,.csv" onChange={handleWorkbookFile} />
+            <input ref={workbookInputRef} id="finance-workbook-input" className="finance-file-input" type="file" accept=".xlsx,.xls,.csv" onChange={handleWorkbookFile} />
             <label htmlFor="finance-workbook-input" className="admin-button admin-button--quiet finance-file-label"><FileSpreadsheet size={16} /> Choose workbook</label>
             <label className="finance-filter"><span>Account</span><select value={workbookAccountId} onChange={(e) => setWorkbookAccountId(e.target.value)}><option value="">Select account</option>{accounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select></label>
             <label className="finance-filter"><span>Income policy</span><select value={workbookPolicyId} onChange={(e) => setWorkbookPolicyId(e.target.value)}><option value="">Select policy</option>{policies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+            <label className="finance-filter"><span>Income fee fund</span><select value={workbookFeeFundId} onChange={(e) => setWorkbookFeeFundId(e.target.value)}><option value="">Not needed / select fund</option>{funds.map((f) => <option key={f.id} value={f.name}>{f.name}</option>)}</select></label>
             {workbookFile && <span className="crm-badge crm-badge--blue">{workbookFile.name}</span>}
             {workbusy && <span className="crm-muted"><Loader2 className="admin-spin" size={14} /> Parsing…</span>}
           </div>
@@ -1101,7 +1133,7 @@ export default function FinancePage() {
                   <tbody>
                     {workbookAnalysis.rows.map((row) => (
                       <tr key={row.rowId} className={row.action === 'import' ? '' : 'finance-row--skipped'}>
-                        <td><input type="checkbox" checked={row.action === 'import'} disabled={row.status === 'error' || row.status === 'duplicate'} onChange={(e) => toggleWorkbookRow(row.rowId, e.target.checked ? 'import' : 'skip')} /></td>
+                        <td><input type="checkbox" checked={row.action === 'import'} disabled={row.status === 'error'} aria-label={`Import row ${row.sourceRowNumber}${row.duplicate ? ' (duplicate override)' : ''}`} onChange={(e) => toggleWorkbookRow(row.rowId, e.target.checked ? 'import' : 'skip')} /></td>
                         <td>{row.sourceRowNumber}</td>
                         <td>{row.date || <span className="crm-muted">{row.dateRaw || '—'}</span>}</td>
                         <td>{row.reference || <span className="crm-muted">TBC</span>}</td>
@@ -1125,8 +1157,14 @@ export default function FinancePage() {
               </div>
 
               <div className="admin-dialog__actions finance-record-actions">
-                <button type="button" className="admin-button admin-button--quiet" onClick={() => { setWorkbookFile(null); setWorkbookData(null); setWorkbookAnalysis(null); setWorkbookError(''); }}>Clear</button>
-                <button type="button" className="admin-button admin-button--primary" onClick={commitWorkbookImport} disabled={importing || !workbookAnalysis.rows.some((r) => r.action === 'import')}>
+                <button type="button" className="admin-button admin-button--quiet" onClick={() => {
+                  setWorkbookFile(null);
+                  setWorkbookData(null);
+                  setWorkbookAnalysis(null);
+                  setWorkbookError('');
+                  if (workbookInputRef.current) workbookInputRef.current.value = '';
+                }}>Clear</button>
+                <button type="button" className="admin-button admin-button--primary" onClick={commitWorkbookImport} disabled={importing || !workbookAccountId || !workbookAnalysis.rows.some((r) => r.action === 'import') || workbookAnalysis.rows.some((r) => r.action === 'import' && r.type === 'Income' && (!workbookPolicyId || ((r.fee || 0) > 0 && !workbookFeeFundId)))}>
                   {importing ? <Loader2 className="admin-spin" size={16} /> : <Upload size={16} />} {importing ? 'Importing…' : `Import ${workbookAnalysis.rows.filter((r) => r.action === 'import').length} row(s)`}
                 </button>
               </div>
@@ -1224,6 +1262,7 @@ export default function FinancePage() {
 
       {selectedTx && (
         <FinanceTransactionDetail
+          key={selectedTx.id}
           transaction={selectedTx}
           entries={selectedTxEntries}
           accounts={accounts}

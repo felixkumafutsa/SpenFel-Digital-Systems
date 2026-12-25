@@ -105,6 +105,9 @@ export function validateTransaction(values) {
   const amount = toNumber(values.amount);
   if (!Number.isFinite(amount) || amount <= 0) errors.amount = 'Amount must be a positive number.';
   if (values.type === 'Income' && !normalizeText(values.allocationPolicyId)) errors.allocationPolicyId = 'Select an allocation policy for income.';
+  if (values.type === 'Income' && (Number(values.feeAmount) || 0) > 0 && !normalizeText(values.feeFundId)) {
+    errors.feeFundId = 'Select the fund to deduct the income fee from.';
+  }
   if (values.type === 'Expense' && !normalizeText(values.fundId)) errors.fundId = 'Select a fund for the expense.';
   if (values.type === 'Transfer') {
     if (!normalizeText(values.fromFundId)) errors.fromFundId = 'Select source fund.';
