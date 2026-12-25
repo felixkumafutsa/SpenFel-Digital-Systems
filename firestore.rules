@@ -520,6 +520,123 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidClientAccount(data) {
+      return data.keys().hasAll(['name', 'clientType', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'clientType', 'status', 'contactName', 'contactEmail', 'contactPhone',
+          'whatsapp', 'accountOwner', 'notes', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isNonEmptyString(data.name, 160)
+        && data.clientType in ['NGO', 'School / College', 'Business / SME', 'Training sponsor', 'Development partner', 'Product subscriber', 'Other']
+        && data.status in ['Active', 'Onboarding', 'At risk', 'Paused', 'Former']
+        && (!data.keys().hasAny(['contactName']) || isOptionalString(data.contactName, 120))
+        && (!data.keys().hasAny(['contactEmail']) || (isOptionalString(data.contactEmail, 254) && (data.contactEmail == '' || data.contactEmail.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$'))))
+        && (!data.keys().hasAny(['contactPhone']) || isOptionalString(data.contactPhone, 40))
+        && (!data.keys().hasAny(['whatsapp']) || isOptionalString(data.whatsapp, 40))
+        && (!data.keys().hasAny(['accountOwner']) || isOptionalString(data.accountOwner, 120))
+        && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 4000))
+        && (!data.keys().hasAny(['createdBy']) || data.createdBy == null || data.createdBy is string)
+        && (!data.keys().hasAny(['updatedBy']) || data.updatedBy == null || data.updatedBy is string);
+    }
+
+    match /clientAccounts/{accountId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidClientAccount(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidClientAccount(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    function isValidClientService(data) {
+      return data.keys().hasAll([
+          'clientId', 'serviceName', 'serviceLine', 'category', 'billingType',
+          'billingCycle', 'amount', 'currency', 'startDate', 'expiryDate',
+          'status', 'autoRenew', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'clientId', 'serviceName', 'serviceLine', 'category', 'billingType',
+          'billingCycle', 'amount', 'currency', 'startDate', 'expiryDate',
+          'status', 'autoRenew', 'provider', 'domainName', 'externalReference',
+          'notes', 'lastRenewedAt', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isNonEmptyString(data.clientId, 128)
+        && isNonEmptyString(data.serviceName, 160)
+        && data.serviceLine in ['ngo-infrastructure', 'education-subscription', 'sme-software', 'institutional-training', 'development-subcontract', 'digital-product', 'infrastructure', 'other']
+        && data.category in ['Hosting', 'Domain', 'Software subscription', 'Maintenance & support', 'Implementation', 'Reporting & support contract', 'Sponsored training cohort', 'Product licence', 'Subcontract component', 'Other']
+        && data.billingType in ['Recurring', 'One-off']
+        && data.billingCycle in ['Monthly', 'Quarterly', 'Annual', 'Every 2 years', 'None']
+        && (data.billingType == 'One-off' || data.billingCycle != 'None')
+        && data.amount is number && data.amount >= 0
+        && isNonEmptyString(data.currency, 8)
+        && isOptionalDateString(data.startDate)
+        && isOptionalDateString(data.expiryDate)
+        && data.status in ['Pending', 'Active', 'Paused', 'Cancelled', 'Completed']
+        && (data.status != 'Active' || data.billingType != 'Recurring' || data.expiryDate != '')
+        && data.autoRenew is bool
+        && (data.billingType != 'One-off' || data.autoRenew == false)
+        && (!data.keys().hasAny(['provider']) || isOptionalString(data.provider, 120))
+        && (!data.keys().hasAny(['domainName']) || isOptionalString(data.domainName, 160))
+        && (!data.keys().hasAny(['externalReference']) || isOptionalString(data.externalReference, 120))
+        && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 4000))
+        && (!data.keys().hasAny(['lastRenewedAt']) || isOptionalDateString(data.lastRenewedAt))
+        && (!data.keys().hasAny(['createdBy']) || data.createdBy == null || data.createdBy is string)
+        && (!data.keys().hasAny(['updatedBy']) || data.updatedBy == null || data.updatedBy is string);
+    }
+
+    match /clientServices/{serviceId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidClientService(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidClientService(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
+
+    function isValidCatalogueItem(data) {
+      return data.keys().hasAll([
+          'name', 'serviceLine', 'category', 'billingType', 'billingCycle',
+          'defaultAmount', 'currency', 'active', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'name', 'serviceLine', 'category', 'billingType', 'billingCycle',
+          'defaultAmount', 'currency', 'description', 'active',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+        ])
+        && isNonEmptyString(data.name, 160)
+        && data.serviceLine in ['ngo-infrastructure', 'education-subscription', 'sme-software', 'institutional-training', 'development-subcontract', 'digital-product', 'infrastructure', 'other']
+        && data.category in ['Hosting', 'Domain', 'Software subscription', 'Maintenance & support', 'Implementation', 'Reporting & support contract', 'Sponsored training cohort', 'Product licence', 'Subcontract component', 'Other']
+        && data.billingType in ['Recurring', 'One-off']
+        && data.billingCycle in ['Monthly', 'Quarterly', 'Annual', 'Every 2 years', 'None']
+        && (data.billingType == 'One-off' || data.billingCycle != 'None')
+        && data.defaultAmount is number && data.defaultAmount >= 0
+        && isNonEmptyString(data.currency, 8)
+        && (!data.keys().hasAny(['description']) || isOptionalString(data.description, 2000))
+        && data.active is bool
+        && (!data.keys().hasAny(['createdBy']) || data.createdBy == null || data.createdBy is string)
+        && (!data.keys().hasAny(['updatedBy']) || data.updatedBy == null || data.updatedBy is string);
+    }
+
+    match /clientServiceCatalogue/{itemId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidCatalogueItem(request.resource.data)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidCatalogueItem(request.resource.data)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if false;
+    }
 
     match /courseCategories/{categoryId} {
       allow get, list: if true;
@@ -546,10 +663,8 @@ service cloud.firestore {
     }
 
     match /{document=**} {
-      // Active admin accounts can read, create, update, and delete documents in
-      // every current or future collection. Public access is granted only by the
-      // collection-specific rules above.
-      allow read, write: if isAdmin();
+      // All current collections have explicit rules above; deny anything else.
+      allow read, write: if false;
     }
   }
 }

@@ -42,6 +42,7 @@ import {
   Phone,
   Plus,
   RefreshCw,
+  Server,
   ShieldCheck,
   Tag,
   Trash2,
@@ -54,6 +55,7 @@ import CrmPage from './crm/CrmPage';
 import ProjectsPage from './projects/ProjectsPage';
 import ProjectDetailPage from './projects/ProjectDetailPage';
 import FinancePage from './finance/FinancePage';
+import ClientAreaPage from './clients/ClientAreaPage';
 import { CouponApplicationsPage, PromotionEnquiriesPage, PromotionsPage } from './promotions/PromotionPages';
 import { auth, db, firebaseConfigured, storage } from '../firebase';
 import { defaultProjects, defaultServices } from '../data/siteContent';
@@ -64,6 +66,7 @@ const navigation = [
   { id: 'crm', label: 'CRM', path: '/admin/crm', icon: Building2 },
   { id: 'delivery-projects', label: 'Delivery Projects', path: '/admin/projects', icon: Briefcase },
   { id: 'finance', label: 'Finance', path: '/admin/finance', icon: Wallet },
+  { id: 'client-area', label: 'Client Area', path: '/admin/clients', icon: Server },
   { id: 'messages', label: 'Messages', path: '/admin/messages', icon: MessageSquare },
   { id: 'newsletter', label: 'Newsletter', path: '/admin/newsletter', icon: Mail },
   { id: 'training-programs', label: 'Academy Programmes', path: '/admin/training', icon: GraduationCap },
@@ -342,6 +345,7 @@ function AdminWorkspace({ user, onSignOut, mobileNavOpen, setMobileNavOpen }) {
             return match ? <ProjectDetailPage projectId={decodeURIComponent(match[1])} /> : <ProjectsPage />;
           })()}
           {activeSection === 'finance' && <FinancePage />}
+          {activeSection === 'client-area' && <ClientAreaPage />}
           {activeSection === 'messages' && <MessagesPage />}
           {activeSection === 'newsletter' && <NewsletterPage />}
           {activeSection === 'training-programs' && <TrainingProgramsPage />}

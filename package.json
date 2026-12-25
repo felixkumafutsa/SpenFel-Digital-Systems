@@ -18,8 +18,9 @@
     "test:crm": "node --import ./scripts/esm-resolve-extension.mjs --test scripts/tests/*.test.js",
     "test:crm:rules": "node --import ./scripts/esm-resolve-extension.mjs scripts/testCrmRules.mjs",
     "test:finance:rules": "node --import ./scripts/esm-resolve-extension.mjs scripts/testFinanceRules.mjs",
+    "test:client-area:rules": "node --import ./scripts/esm-resolve-extension.mjs scripts/testClientAreaRules.mjs",
     "test:crm:integration": "node --import ./scripts/esm-resolve-extension.mjs scripts/testCrmIntegration.mjs",
-    "test:crm:emulator": "npm run test:crm:rules && npm run test:finance:rules && npm run test:crm:integration"
+    "test:crm:emulator": "npm run test:crm:rules && npm run test:finance:rules && npm run test:client-area:rules && npm run test:crm:integration"
   },
   "dependencies": {
     "@emailjs/browser": "^4.4.1",
