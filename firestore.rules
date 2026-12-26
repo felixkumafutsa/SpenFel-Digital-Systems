@@ -490,21 +490,30 @@ service cloud.firestore {
         && (!data.keys().hasAny(['clientAccountId']) || data.clientAccountId == null || isOptionalString(data.clientAccountId, 128))
         && (!data.keys().hasAny(['clientServiceId']) || data.clientServiceId == null || isOptionalString(data.clientServiceId, 128))
         && (!data.keys().hasAny(['renewalId']) || data.renewalId == null || isOptionalString(data.renewalId, 128))
+        && isValidOptionalFinanceDate(data, 'reconciledAt')
         && (!data.keys().hasAny(['attachment']) || data.attachment == null || data.attachment is map)
         && (!data.keys().hasAny(['attachmentName']) || isOptionalString(data.attachmentName, 260))
         && (!data.keys().hasAny(['attachmentUrl']) || isOptionalString(data.attachmentUrl, 2000))
         && (!data.keys().hasAny(['extraction']) || data.extraction == null || data.extraction is map);
     }
 
+    function isValidOptionalFinanceDate(data, field) {
+      return !data.keys().hasAny([field])
+        || data[field] == null
+        || (data[field] is string && data[field].matches('^\\d{4}-\\d{2}-\\d{2}$'));
+    }
+
     match /financeTransactions/{txId} {
       allow get, list: if isAdmin();
       allow create: if isAdmin() && isValidFinanceTransaction(request.resource.data) && request.resource.data.createdAt == request.time && request.resource.data.updatedAt == request.time;
-      // Posted transactions are immutable except limited reconciliation/status metadata by admin.
+      // Posted transactions are immutable except limited reconciliation/status metadata and statement backdating by admin.
       allow update: if isAdmin()
         && resource.data.createdAt == request.resource.data.createdAt
         && request.resource.data.updatedAt == request.time
         && (resource.data.status == 'Draft' || (
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reconciledAt', 'reconciledBy', 'updatedAt', 'updatedBy', 'notes'])
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'status', 'reconciledAt', 'reconciledBy', 'updatedAt', 'updatedBy', 'notes'])
+          && request.resource.data.date.matches('^\\d{4}-\\d{2}-\\d{2}$')
+          && isValidOptionalFinanceDate(request.resource.data, 'reconciledAt')
         ));
       allow delete: if false;
     }
@@ -609,43 +618,6 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time;
       allow update: if isAdmin()
         && isValidClientService(request.resource.data)
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.updatedAt == request.time;
-      allow delete: if false;
-    }
-
-    function isValidCatalogueItem(data) {
-      return data.keys().hasAll([
-          'name', 'serviceLine', 'category', 'billingType', 'billingCycle',
-          'defaultAmount', 'currency', 'active', 'createdAt', 'updatedAt'
-        ])
-        && data.keys().hasOnly([
-          'name', 'serviceLine', 'category', 'billingType', 'billingCycle',
-          'defaultAmount', 'currency', 'description', 'active',
-          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
-        ])
-        && isNonEmptyString(data.name, 160)
-        && data.serviceLine in ['ngo-infrastructure', 'education-subscription', 'sme-software', 'institutional-training', 'development-subcontract', 'digital-product', 'infrastructure', 'other']
-        && data.category in ['Hosting', 'Domain', 'Software subscription', 'Maintenance & support', 'Implementation', 'Reporting & support contract', 'Sponsored training cohort', 'Product licence', 'Subcontract component', 'Other']
-        && data.billingType in ['Recurring', 'One-off']
-        && data.billingCycle in ['Monthly', 'Quarterly', 'Annual', 'Every 2 years', 'None']
-        && (data.billingType == 'One-off' || data.billingCycle != 'None')
-        && data.defaultAmount is number && data.defaultAmount >= 0
-        && isNonEmptyString(data.currency, 8)
-        && (!data.keys().hasAny(['description']) || isOptionalString(data.description, 2000))
-        && data.active is bool
-        && (!data.keys().hasAny(['createdBy']) || data.createdBy == null || data.createdBy is string)
-        && (!data.keys().hasAny(['updatedBy']) || data.updatedBy == null || data.updatedBy is string);
-    }
-
-    match /clientServiceCatalogue/{itemId} {
-      allow get, list: if isAdmin();
-      allow create: if isAdmin()
-        && isValidCatalogueItem(request.resource.data)
-        && request.resource.data.createdAt == request.time
-        && request.resource.data.updatedAt == request.time;
-      allow update: if isAdmin()
-        && isValidCatalogueItem(request.resource.data)
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
       allow delete: if false;

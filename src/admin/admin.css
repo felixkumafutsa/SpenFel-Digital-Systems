@@ -34,30 +34,41 @@
   width: 252px;
   flex-direction: column;
   min-height: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-color: rgba(182, 195, 214, .4) transparent;
-  scrollbar-gutter: stable;
-  scrollbar-width: thin;
-  padding: 27px 17px 18px;
+  overflow: hidden;
+  padding: 27px 17px 0;
   color: #fff;
   background:
     linear-gradient(160deg, rgba(15, 23, 42, .9), transparent 32%),
     var(--admin-navy);
 }
 
-.admin-sidebar::-webkit-scrollbar {
+.admin-sidebar__scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: rgba(182, 195, 214, .4) transparent;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  padding: 0 2px 18px 0;
+}
+
+.admin-sidebar__scroll::-webkit-scrollbar {
   width: 6px;
 }
 
-.admin-sidebar::-webkit-scrollbar-thumb {
+.admin-sidebar__scroll::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: rgba(182, 195, 214, .4);
 }
 
-.admin-sidebar::-webkit-scrollbar-track {
+.admin-sidebar__scroll::-webkit-scrollbar-track {
   background: transparent;
+}
+
+.admin-sidebar__group + .admin-sidebar__group {
+  margin-top: 22px;
 }
 
 .admin-sidebar__brand,
@@ -86,8 +97,9 @@
 }
 
 .admin-sidebar__brand {
+  flex: 0 0 auto;
   gap: 11px;
-  padding: 0 7px 34px;
+  padding: 0 7px 30px;
 }
 
 .admin-brand__mark {
@@ -179,10 +191,16 @@
 }
 
 .admin-sidebar__bottom {
+  flex: 0 0 auto;
   display: grid;
-  gap: 17px;
-  margin-top: auto;
-  padding: 14px 5px 0;
+  gap: 14px;
+  padding: 14px 5px 18px;
+  border-top: 1px solid rgba(255,255,255,.11);
+  background: var(--admin-navy);
+}
+
+.admin-sidebar__bottom .admin-sidebar__section-label {
+  padding: 0 7px;
 }
 
 .admin-secure-indicator {

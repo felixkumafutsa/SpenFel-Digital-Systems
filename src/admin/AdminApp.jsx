@@ -61,22 +61,39 @@ import { auth, db, firebaseConfigured, storage } from '../firebase';
 import { defaultProjects, defaultServices } from '../data/siteContent';
 import './admin.css';
 
-const navigation = [
-  { id: 'overview', label: 'Overview', path: '/admin', icon: LayoutDashboard },
-  { id: 'crm', label: 'CRM', path: '/admin/crm', icon: Building2 },
-  { id: 'delivery-projects', label: 'Delivery Projects', path: '/admin/projects', icon: Briefcase },
-  { id: 'finance', label: 'Finance', path: '/admin/finance', icon: Wallet },
-  { id: 'client-area', label: 'Client Area', path: '/admin/clients', icon: Server },
-  { id: 'messages', label: 'Messages', path: '/admin/messages', icon: MessageSquare },
-  { id: 'newsletter', label: 'Newsletter', path: '/admin/newsletter', icon: Mail },
-  { id: 'training-programs', label: 'Academy Programmes', path: '/admin/training', icon: GraduationCap },
-  { id: 'training-requests', label: 'Programme Enquiries', path: '/admin/training-requests', icon: ClipboardList },
-  { id: 'portfolio-projects', label: 'Portfolio Projects', path: '/admin/portfolio-projects', icon: ClipboardList },
-  { id: 'services', label: 'Services', path: '/admin/services', icon: Wrench },
-  { id: 'promotions', label: 'Promotions', path: '/admin/promotions', icon: Tag },
-  { id: 'coupon-applications', label: 'Coupon applications', path: '/admin/coupon-applications', icon: ClipboardList },
-  { id: 'promotion-enquiries', label: 'Offer enquiries', path: '/admin/promotion-enquiries', icon: ClipboardList },
+const navigationGroups = [
+  {
+    label: 'Workspace',
+    items: [
+      { id: 'overview', label: 'Overview', path: '/admin', icon: LayoutDashboard },
+      { id: 'messages', label: 'Messages', path: '/admin/messages', icon: MessageSquare },
+      { id: 'newsletter', label: 'Newsletter', path: '/admin/newsletter', icon: Mail },
+    ],
+  },
+  {
+    label: 'Management',
+    items: [
+      { id: 'crm', label: 'CRM', path: '/admin/crm', icon: Building2 },
+      { id: 'delivery-projects', label: 'Delivery Projects', path: '/admin/projects', icon: Briefcase },
+      { id: 'client-area', label: 'Client Area', path: '/admin/clients', icon: Server },
+      { id: 'finance', label: 'Finance', path: '/admin/finance', icon: Wallet },
+    ],
+  },
+  {
+    label: 'Content',
+    items: [
+      { id: 'training-programs', label: 'Academy Programmes', path: '/admin/training', icon: GraduationCap },
+      { id: 'training-requests', label: 'Programme Enquiries', path: '/admin/training-requests', icon: ClipboardList },
+      { id: 'portfolio-projects', label: 'Portfolio Projects', path: '/admin/portfolio-projects', icon: ClipboardList },
+      { id: 'services', label: 'Services', path: '/admin/services', icon: Wrench },
+      { id: 'promotions', label: 'Promotions', path: '/admin/promotions', icon: Tag },
+      { id: 'coupon-applications', label: 'Coupon applications', path: '/admin/coupon-applications', icon: ClipboardList },
+      { id: 'promotion-enquiries', label: 'Offer enquiries', path: '/admin/promotion-enquiries', icon: ClipboardList },
+    ],
+  },
 ];
+
+const navigation = navigationGroups.flatMap((group) => group.items);
 
 const authErrorMessage = (error) => {
   if (error?.code === 'auth/invalid-credential' || error?.code === 'auth/wrong-password') {
@@ -305,23 +322,30 @@ function AdminWorkspace({ user, onSignOut, mobileNavOpen, setMobileNavOpen }) {
           <span className="admin-brand__text">SPENFEL <b>ADMIN</b></span>
           <button type="button" className="admin-sidebar__close" aria-label="Close navigation" onClick={() => setMobileNavOpen(false)}><X size={19} /></button>
         </div>
-        <div className="admin-sidebar__section-label">WORKSPACE</div>
-        <nav className="admin-nav" aria-label="Admin navigation">
-          {navigation.map(({ id, label, path, icon: Icon }) => (
-            <button
-              type="button"
-              key={id}
-              className={`admin-nav__item${activeSection === id ? ' is-active' : ''}`}
-              aria-current={activeSection === id ? 'page' : undefined}
-              onClick={() => selectSection(path)}
-            >
-              <Icon size={18} aria-hidden="true" />
-              <span>{label}</span>
-              {activeSection === id && <span className="admin-nav__indicator" />}
-            </button>
+        <div className="admin-sidebar__scroll">
+          {navigationGroups.map((group) => (
+            <div className="admin-sidebar__group" key={group.label}>
+              <div className="admin-sidebar__section-label">{group.label.toUpperCase()}</div>
+              <nav className="admin-nav" aria-label={`${group.label} navigation`}>
+                {group.items.map(({ id, label, path, icon: Icon }) => (
+                  <button
+                    type="button"
+                    key={id}
+                    className={`admin-nav__item${activeSection === id ? ' is-active' : ''}`}
+                    aria-current={activeSection === id ? 'page' : undefined}
+                    onClick={() => selectSection(path)}
+                  >
+                    <Icon size={18} aria-hidden="true" />
+                    <span>{label}</span>
+                    {activeSection === id && <span className="admin-nav__indicator" />}
+                  </button>
+                ))}
+              </nav>
+            </div>
           ))}
-        </nav>
+        </div>
         <div className="admin-sidebar__bottom">
+          <div className="admin-sidebar__section-label">ACCOUNT</div>
           <div className="admin-secure-indicator"><span /><div><strong>Secure workspace</strong><small>Access verified</small></div></div>
           <div className="admin-profile">
             <span className="admin-profile__avatar">{(user.email || 'A').slice(0, 1).toUpperCase()}</span>

@@ -97,9 +97,16 @@ export function defaultPolicyForm() {
   };
 }
 
+export function isValidFinanceDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(year, month - 1, day);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
 export function validateTransaction(values) {
   const errors = {};
-  if (!normalizeText(values.date) || !/^\d{4}-\d{2}-\d{2}$/.test(values.date)) errors.date = 'A valid date is required.';
+  if (!isValidFinanceDate(values.date)) errors.date = 'A valid date is required.';
   if (!normalizeText(values.type)) errors.type = 'Transaction type is required.';
   if (!normalizeText(values.accountId)) errors.accountId = 'Account is required.';
   const amount = toNumber(values.amount);

@@ -103,7 +103,7 @@ function ServiceForm({ record, accounts, catalogue, initialClientId, onClose, on
         <ClientFormErrors errors={errors} />
 
         {!record && activeCatalogue.length > 0 && (
-          <ClientField label="Start from catalogue" hint="Optional — choose an offering to pre-fill billing, price and renewal.">
+          <ClientField label="Start from catalogue" hint="Optional — reuse an offering derived from your recorded services to pre-fill billing, price and renewal.">
             <select value={catalogueId} onChange={chooseCatalogue}>
               <option value="">Custom / one-off entry</option>
               {activeCatalogue.map((item) => <option key={item.id} value={item.id}>{item.name} ({item.billingType} · {item.billingCycle})</option>)}

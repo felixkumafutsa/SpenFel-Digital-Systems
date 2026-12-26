@@ -68,6 +68,9 @@ export default function FinanceTransactionDetail({
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [reconcileDate, setReconcileDate] = useState(toDateInputValue(new Date()));
+  const [backdateTransaction, setBackdateTransaction] = useState(false);
+  const [backdateDate, setBackdateDate] = useState(transaction.date || toDateInputValue(new Date()));
 
   const summary = buildCorrectionSummary(transaction, entries);
   const accountName = (id) => accounts.find((item) => item.id === id)?.name || '—';
@@ -130,6 +133,7 @@ export default function FinanceTransactionDetail({
               <div><dt>Status</dt><dd><span className={`crm-badge crm-badge--${transaction.status === 'Draft' ? 'amber' : transaction.status === 'Void' ? 'red' : transaction.status === 'Reconciled' ? 'blue' : 'green'}`}>{transaction.status}</span></dd></div>
               <div><dt>Type</dt><dd><span className={`crm-badge crm-badge--${tone(transaction.type)}`}>{transaction.type}</span></dd></div>
               <div><dt>Date</dt><dd>{formatDate(transaction.date) || '—'}</dd></div>
+              {transaction.reconciledAt && <div><dt>Reconciled on</dt><dd>{formatDate(transaction.reconciledAt)}</dd></div>}
               <div><dt>Reference</dt><dd>{transaction.reference || <span className="crm-muted">Missing / TBC</span>}</dd></div>
               <div><dt>Account</dt><dd>{accountName(transaction.accountId)}</dd></div>
               <div><dt>Amount</dt><dd><strong>{formatMoney(transaction.baseAmount, transaction.currency)}</strong></dd></div>
@@ -200,9 +204,41 @@ export default function FinanceTransactionDetail({
         )}
 
         {mode === 'reconcile' && (
-          <form className="admin-editor-form crm-form" onSubmit={(event) => { event.preventDefault(); runAction(() => onReconcile(transaction, reason), true); }}>
+          <form
+            className="admin-editor-form crm-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const nextErrors = {};
+              if (!/^\d{4}-\d{2}-\d{2}$/.test(reconcileDate)) nextErrors.reconcileDate = 'Choose a valid reconciliation date.';
+              if (backdateTransaction && !/^\d{4}-\d{2}-\d{2}$/.test(backdateDate)) nextErrors.backdateDate = 'Choose a valid transaction date.';
+              setErrors(nextErrors);
+              if (Object.keys(nextErrors).length) return;
+              runAction(() => onReconcile(transaction, {
+                notes: reason,
+                reconciledAt: reconcileDate,
+                date: backdateTransaction ? backdateDate : '',
+              }), true);
+            }}
+          >
             <div className="crm-form__section">
               <h3>Mark as reconciled</h3>
+              <label className="admin-field">
+                <span>Reconciliation date <i>*</i></span>
+                <input type="date" value={reconcileDate} onChange={(e) => setReconcileDate(e.target.value)} />
+                {errors.reconcileDate && <small className="crm-field-error">{errors.reconcileDate}</small>}
+                <small className="crm-muted">Use the bank or statement date, including past dates.</small>
+              </label>
+              <label className="client-area__checkbox">
+                <input type="checkbox" checked={backdateTransaction} onChange={(e) => setBackdateTransaction(e.target.checked)} />
+                Backdate the posted transaction date to match the statement
+              </label>
+              {backdateTransaction && (
+                <label className="admin-field">
+                  <span>Backdated transaction date <i>*</i></span>
+                  <input type="date" value={backdateDate} onChange={(e) => setBackdateDate(e.target.value)} />
+                  {errors.backdateDate && <small className="crm-field-error">{errors.backdateDate}</small>}
+                </label>
+              )}
               <label className="admin-field"><span>Reconciliation note <small>(optional)</small></span><textarea rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Statement reference or matched batch" /></label>
             </div>
             <div className="admin-dialog__actions">

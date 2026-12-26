@@ -118,7 +118,7 @@ firebase deploy --only firestore:rules --project spenfel-5b47c
 
 Other repository features still use Cloud Functions, including promotion subscriber announcements, newsletter unsubscribe, and service offer enquiries. Firebase requires the Blaze plan to deploy those functions, so they are unavailable while the project remains on Spark. Rules are not published automatically by the app.
 
-The **Client Area** (`/admin/clients`) is an internal management module for tracking client organisations and the services they buy — hosting, domains, subscriptions, one-off implementations, sponsored cohorts and product licences — across the six service lines. It records who subscribed to what, when, at what amount, and when it expires or renews. Clients do not log in; all records are private and admin-managed. The **Renewal radar** surfaces active recurring services and expiries within 30/60 days; **Services & renewals** filters and renews records by extending their expiry date one billing cycle; **Service catalogue** maintains reusable offerings with preset pricing and cadence (with an explicit one-time starter import). Client accounts, services and catalogue items live in `clientAccounts`, `clientServices` and `clientServiceCatalogue` with admin-only, schema-validated Firestore rules.
+The **Client Area** (`/admin/clients`) is an internal management module for tracking client organisations and the services they buy — hosting, domains, subscriptions, one-off implementations, sponsored cohorts and product licences — across the six service lines. It records who subscribed to what, when, at what amount, and when it expires or renews. Clients do not log in; all records are private and admin-managed. The **Renewal radar** surfaces active recurring services and expiries within 30/60 days; **Services & renewals** filters and renews records by extending their expiry date one billing cycle; **Service catalogue** is a read-only view of offerings derived from recorded services, used to pre-fill new service entries without storing separate catalogue records. Client accounts and services live in `clientAccounts` and `clientServices` with admin-only, schema-validated Firestore rules.
 
 Overview metrics count client-recorded public page views and distinct random browser IDs within the selected date range. They are anonymous estimates, not complete server-side traffic analytics. Ad blockers, offline visits, or storage restrictions may prevent events from being recorded.
 
@@ -163,10 +163,10 @@ The admin workspace, CRM, and promotions flow can run against local Firebase emu
 
    ```bash
    npm run seed:crm            # admin user + grant, backfill existing leads
-   npm run seed:crm:samples    # same, plus 15 deterministic sample leads
+   npm run seed:crm:samples    # same, plus 5 linked sample records each in CRM, Client Area and Finance
    ```
 
-   The seed script also backfills `searchTokens`, `dedupeKeys`, `archivedAt`, and `archivedBy` on existing leads. Run it after upgrading an emulator dataset created before those fields existed, otherwise search and duplicate detection cannot find legacy records.
+   `--samples` writes 5 deterministic records each to `crmLeads`, `clientAccounts`, `clientServices` and `financeTransactions` (with balanced `financeEntries`); re-running skips existing samples and never creates a `clientServiceCatalogue` collection. The seed script also backfills `searchTokens`, `dedupeKeys`, `archivedAt`, and `archivedBy` on existing leads. Run it after upgrading an emulator dataset created before those fields existed, otherwise search and duplicate detection cannot find legacy records.
 
    Local credentials: `admin@spenfel.local` / `Admin123!` (Firestore grant `admins/{uid}` = `{ "active": true, "role": "admin" }`). These accounts exist only in the emulator.
 

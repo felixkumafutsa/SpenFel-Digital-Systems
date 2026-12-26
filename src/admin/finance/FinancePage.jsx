@@ -606,9 +606,11 @@ export default function FinancePage() {
     await postFinanceDraft(tx.id, auth.currentUser?.uid || null);
     notify('Draft posted.', 'success');
   };
-  const handleReconcile = async (tx, note) => {
-    await reconcileFinanceTransaction(tx.id, { notes: note }, auth.currentUser?.uid || null);
-    notify('Transaction marked as reconciled.', 'success');
+  const handleReconcile = async (tx, options) => {
+    await reconcileFinanceTransaction(tx.id, options, auth.currentUser?.uid || null);
+    notify(options?.date && options.date !== tx.date
+      ? 'Transaction backdated and marked as reconciled.'
+      : 'Transaction marked as reconciled.', 'success');
   };
   const handleVoid = async (tx, reason) => {
     await voidFinanceTransaction(tx.id, { reason }, auth.currentUser?.uid || null);

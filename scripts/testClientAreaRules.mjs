@@ -15,8 +15,7 @@ import {
   isPermissionDenied,
   setAdminGrant,
 } from './crmEmulatorHelpers.mjs';
-import { STARTER_CATALOGUE } from '../src/admin/clients/clientConstants.js';
-import { createClientAccountFromLead, importStarterCatalogue, setClientAreaDb } from '../src/admin/clients/clientAreaService.js';
+import { createClientAccountFromLead, setClientAreaDb } from '../src/admin/clients/clientAreaService.js';
 import { EMPTY_LEAD, sanitizeLead } from '../src/admin/crm/crmUtils.js';
 
 const results = [];
@@ -73,22 +72,6 @@ function servicePayload(clientId, overrides = {}) {
   };
 }
 
-function cataloguePayload(overrides = {}) {
-  return {
-    name: 'Annual domain renewal',
-    serviceLine: 'infrastructure',
-    category: 'Domain',
-    billingType: 'Recurring',
-    billingCycle: 'Annual',
-    defaultAmount: 45000,
-    currency: 'MWK',
-    active: true,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    ...overrides,
-  };
-}
-
 function leadPayload(overrides = {}) {
   return {
     ...sanitizeLead({
@@ -138,7 +121,7 @@ async function main() {
   await signInWithEmailAndPassword(adminContext.auth, ADMIN_EMAIL, ADMIN_PASSWORD);
   await signInWithEmailAndPassword(nonAdminContext.auth, NON_ADMIN_EMAIL, NON_ADMIN_PASSWORD);
 
-  const created = { clientAccounts: [], clientServices: [], clientServiceCatalogue: [], crmLeads: [], financeTransactions: [] };
+  const created = { clientAccounts: [], clientServices: [], crmLeads: [], financeTransactions: [] };
   const track = (collectionName, ref) => { created[collectionName].push(ref.id); return ref; };
 
   try {
@@ -186,25 +169,9 @@ async function main() {
       ));
     });
 
-    await test('admin can manage catalogue items and cannot delete them', async () => {
-      const ref = track('clientServiceCatalogue', await addDoc(collection(adminContext.db, 'clientServiceCatalogue'), cataloguePayload()));
-      await updateDoc(doc(adminContext.db, 'clientServiceCatalogue', ref.id), { active: false, updatedAt: serverTimestamp() });
-      await expectDenied('delete catalogue item', () => deleteDoc(doc(adminContext.db, 'clientServiceCatalogue', ref.id)));
-      await expectDenied('invalid catalogue billing type', () => addDoc(
-        collection(adminContext.db, 'clientServiceCatalogue'),
-        cataloguePayload({ billingType: 'Bartern' }),
-      ));
-    });
-
-    await test('starter catalogue import writes schema-valid offerings', async () => {
-      const existing = await getDocs(collection(adminContext.db, 'clientServiceCatalogue'));
-      for (const item of existing.docs) await deleteDocument('clientServiceCatalogue', item.id);
-      setClientAreaDb(adminContext.db);
-      const imported = await importStarterCatalogue(adminUid);
-      assert.equal(imported, STARTER_CATALOGUE.length);
-      const after = await getDocs(collection(adminContext.db, 'clientServiceCatalogue'));
-      assert.equal(after.size, STARTER_CATALOGUE.length);
-      after.docs.forEach((item) => track('clientServiceCatalogue', item));
+    await test('separate service catalogue collection is denied', async () => {
+      await expectDenied('read clientServiceCatalogue', () => getDocs(collection(adminContext.db, 'clientServiceCatalogue')));
+      await expectDenied('create catalogue record', () => addDoc(collection(adminContext.db, 'clientServiceCatalogue'), { name: 'Should not exist' }));
     });
 
     await test('Won lead converts idempotently to a linked client account', async () => {
@@ -263,7 +230,6 @@ async function main() {
     await test('non-admin users cannot read or write client area data', async () => {
       await expectDenied('non-admin read accounts', () => getDocs(collection(nonAdminContext.db, 'clientAccounts')));
       await expectDenied('non-admin read services', () => getDocs(collection(nonAdminContext.db, 'clientServices')));
-      await expectDenied('non-admin read catalogue', () => getDocs(collection(nonAdminContext.db, 'clientServiceCatalogue')));
       await expectDenied('non-admin create service', () => addDoc(
         collection(nonAdminContext.db, 'clientServices'),
         servicePayload('client-1'),

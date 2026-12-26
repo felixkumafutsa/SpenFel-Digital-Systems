@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { db } from '../../firebase';
 import {
   subscribeClientAccounts,
-  subscribeClientCatalogue,
   subscribeClientServices,
 } from './clientAreaService.js';
+import { deriveCatalogueFromServices } from './clientAreaUtils.js';
 import { subscribeFinanceTransactions } from '../finance/financeService.js';
 
 const dataErrorMessage = (error, action = 'load client area data') => {
@@ -17,7 +17,7 @@ const dataErrorMessage = (error, action = 'load client area data') => {
   return `Could not ${action}. Check the Firebase configuration, connection, and Firestore rules.`;
 };
 
-/** Subscribes to the client-area collections and linked finance transactions once. */
+/** Subscribes to client accounts, services and linked finance transactions; catalogue is derived from services. */
 export default function useClientAreaData() {
   const [state, setState] = useState({ status: 'loading', accounts: [], services: [], catalogue: [], transactions: [], error: '' });
 
@@ -28,8 +28,8 @@ export default function useClientAreaData() {
     }
 
     let active = true;
-    const slices = { accounts: [], services: [], catalogue: [], transactions: [] };
-    let remaining = 4;
+    const slices = { accounts: [], services: [], transactions: [] };
+    let remaining = 3;
     setState({ status: 'loading', accounts: [], services: [], catalogue: [], transactions: [], error: '' });
 
     const onSlice = (key) => (records) => {
@@ -40,7 +40,7 @@ export default function useClientAreaData() {
         status: remaining === 0 ? 'ready' : 'loading',
         accounts: slices.accounts,
         services: slices.services,
-        catalogue: slices.catalogue,
+        catalogue: deriveCatalogueFromServices(slices.services),
         transactions: slices.transactions,
         error: '',
       });
@@ -53,7 +53,6 @@ export default function useClientAreaData() {
     const unsubscribe = [
       subscribeClientAccounts(onSlice('accounts'), onError),
       subscribeClientServices(onSlice('services'), onError),
-      subscribeClientCatalogue(onSlice('catalogue'), onError),
       subscribeFinanceTransactions(onSlice('transactions'), onError, { max: 500 }),
     ];
 

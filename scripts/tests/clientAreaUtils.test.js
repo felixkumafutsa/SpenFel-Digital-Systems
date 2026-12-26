@@ -6,18 +6,16 @@ import {
   buildServicePayload,
   computeClientAreaMetrics,
   daysUntilExpiry,
+  deriveCatalogueFromServices,
   emptyAccountForm,
-  emptyCatalogueForm,
   emptyServiceForm,
   getRenewalState,
   isValidOptionalDateString,
   monthlyEquivalent,
   serviceFromCatalogue,
-  validateCatalogueItem,
   validateClientAccount,
   validateClientService,
 } from '../../src/admin/clients/clientAreaUtils.js';
-import { STARTER_CATALOGUE } from '../../src/admin/clients/clientConstants.js';
 
 const reference = new Date(2026, 11, 25); // 25 Dec 2026 local
 
@@ -65,12 +63,10 @@ test('validates recurring and one-off service rules', () => {
   assert.deepEqual(validateClientService(oneOff), {});
 });
 
-test('validates client accounts and catalogue offerings', () => {
+test('validates client accounts', () => {
   assert.deepEqual(validateClientAccount({ name: 'Tsogolo Lathu Foundation', clientType: 'NGO', status: 'Active' }), {});
   assert.ok(validateClientAccount({ name: '', clientType: 'NGO', status: 'Active' }).name);
   assert.ok(validateClientAccount({ name: 'A', clientType: 'Unknown', status: 'Active' }).clientType);
-  assert.deepEqual(validateCatalogueItem({ ...emptyCatalogueForm(), name: 'Domain renewal' }), {});
-  assert.ok(validateCatalogueItem({ ...emptyCatalogueForm(), name: 'X', billingType: 'Recurring', billingCycle: 'None' }).billingCycle);
 });
 
 test('builds Firestore payloads without secrets and normalises one-off auto-renew', () => {
@@ -90,13 +86,25 @@ test('builds Firestore payloads without secrets and normalises one-off auto-rene
   assert.equal(payload.createdBy, 'user-1');
 });
 
-test('pre-fills catalogue offerings without inventing an expiry for one-off services', () => {
-  const hosting = STARTER_CATALOGUE.find((item) => item.name === 'Shared hosting & maintenance');
-  const cohort = STARTER_CATALOGUE.find((item) => item.name === 'Sponsored training cohort');
+test('derives catalogue offerings from recorded services and pre-fills without inventing an expiry', () => {
+  const services = [
+    { id: 's1', serviceName: 'Shared hosting & maintenance', serviceLine: 'infrastructure', category: 'Hosting', billingType: 'Recurring', billingCycle: 'Annual', amount: 180000, currency: 'MWK', notes: 'Annual hosting', updatedAt: { toMillis: () => 10 } },
+    { id: 's2', serviceName: 'shared hosting & maintenance', serviceLine: 'infrastructure', category: 'Hosting', billingType: 'Recurring', billingCycle: 'Annual', amount: 200000, currency: 'MWK', updatedAt: { toMillis: () => 20 } },
+    { id: 's3', serviceName: 'Sponsored training cohort', serviceLine: 'institutional-training', category: 'Sponsored training cohort', billingType: 'One-off', billingCycle: 'None', amount: 0, currency: 'MWK', updatedAt: { toMillis: () => 5 } },
+    { id: 's4', serviceName: '', serviceNameIgnored: true },
+  ];
+  const catalogue = deriveCatalogueFromServices(services);
+  assert.equal(catalogue.length, 2);
+  const hosting = catalogue.find((item) => item.name === 'shared hosting & maintenance');
+  assert.equal(hosting.usageCount, 2);
+  assert.equal(hosting.defaultAmount, 200000);
+  assert.equal(hosting.sourceServiceId, 's2');
+
   const hostingForm = serviceFromCatalogue(hosting, 'client-1');
   assert.equal(hostingForm.billingCycle, 'Annual');
+  assert.equal(hostingForm.amount, '200000');
   assert.equal(hostingForm.expiryDate, addBillingCycle(hostingForm.startDate, 'Annual'));
-  const cohortForm = serviceFromCatalogue(cohort, 'client-1');
+  const cohortForm = serviceFromCatalogue(catalogue.find((item) => item.name === 'Sponsored training cohort'), 'client-1');
   assert.equal(cohortForm.billingType, 'One-off');
   assert.equal(cohortForm.expiryDate, '');
 });

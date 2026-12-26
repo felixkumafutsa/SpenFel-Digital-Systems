@@ -223,22 +223,6 @@ export function validateClientService(values = {}) {
   return errors;
 }
 
-export function validateCatalogueItem(values = {}) {
-  const errors = validateCommon(values, {});
-  if (!SERVICE_LINE_LABELS[values.serviceLine]) errors.serviceLine = 'Choose a service line.';
-  if (!SERVICE_CATEGORIES.includes(values.category)) errors.category = 'Choose a category.';
-  if (!BILLING_TYPES.includes(values.billingType)) errors.billingType = 'Choose a billing type.';
-  if (!BILLING_CYCLES.includes(values.billingCycle)) errors.billingCycle = 'Choose a billing cycle.';
-  if (values.billingType === 'Recurring' && values.billingCycle === 'None') {
-    errors.billingCycle = 'Recurring offerings need a billing cycle.';
-  }
-  if (normalizeText(values.defaultAmount) !== '' && parseAmount(values.defaultAmount) == null) {
-    errors.defaultAmount = 'Enter a non-negative amount.';
-  }
-  if (!normalizeText(values.currency) || values.currency.length > 8) errors.currency = 'Enter a currency code.';
-  return errors;
-}
-
 export function buildAccountPayload(values, userId) {
   const payload = {
     name: normalizeText(values.name),
@@ -282,41 +266,67 @@ export function buildServicePayload(values, userId, referenceDate = new Date()) 
   return payload;
 }
 
-export function buildCataloguePayload(values, userId) {
-  const payload = {
-    name: normalizeText(values.name),
-    serviceLine: normalizeText(values.serviceLine) || 'infrastructure',
-    category: normalizeText(values.category) || 'Other',
-    billingType: normalizeText(values.billingType) || 'Recurring',
-    billingCycle: normalizeText(values.billingCycle) || 'None',
-    defaultAmount: parseAmount(values.defaultAmount) ?? 0,
-    currency: normalizeText(values.currency) || DEFAULT_CURRENCY,
-    description: normalizeText(values.description),
-    active: values.active !== false,
-    createdBy: values.createdBy ?? userId ?? null,
-    updatedBy: userId ?? null,
-  };
-  return payload;
+/** Derives repeatable offerings from recorded services — no separate catalogue records. */
+export function deriveCatalogueFromServices(services = []) {
+  const byKey = new Map();
+  services.forEach((service) => {
+    const name = normalizeText(service.serviceName || service.name);
+    if (!name) return;
+    const key = name.toLowerCase();
+    const existing = byKey.get(key);
+    const record = {
+      id: key,
+      name,
+      serviceLine: service.serviceLine || 'infrastructure',
+      category: service.category || 'Other',
+      billingType: service.billingType || 'One-off',
+      billingCycle: service.billingCycle || 'None',
+      defaultAmount: Number(service.amount ?? service.defaultAmount ?? 0) || 0,
+      currency: service.currency || DEFAULT_CURRENCY,
+      description: normalizeText(service.notes || service.description),
+      active: true,
+      sourceServiceId: service.id || '',
+      usageCount: 1,
+      updatedAt: service.updatedAt?.toMillis?.() || 0,
+    };
+    if (!existing) {
+      byKey.set(key, record);
+    } else {
+      existing.usageCount += 1;
+      // Use the most recently updated service as the template for defaults.
+      if (record.updatedAt >= existing.updatedAt) {
+        byKey.set(key, { ...record, usageCount: existing.usageCount });
+      }
+    }
+  });
+  return [...byKey.values()]
+    .map(({ updatedAt: _updatedAt, ...item }) => item)
+    .sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function serviceFromCatalogue(item, clientId) {
+  const billingType = item.billingType || 'One-off';
+  const billingCycle = item.billingCycle || 'None';
+  const startDate = toDateInputValue(new Date());
   return {
     clientId,
-    serviceName: item.name,
-    serviceLine: item.serviceLine,
-    category: item.category,
-    billingType: item.billingType,
-    billingCycle: item.billingCycle,
-    amount: String(item.defaultAmount ?? ''),
+    serviceName: item.name || item.serviceName || '',
+    serviceLine: item.serviceLine || 'infrastructure',
+    category: item.category || 'Other',
+    billingType,
+    billingCycle,
+    amount: String(item.defaultAmount ?? item.amount ?? ''),
     currency: item.currency || DEFAULT_CURRENCY,
-    startDate: toDateInputValue(new Date()),
-    expiryDate: item.billingType === 'Recurring' ? addBillingCycle(toDateInputValue(new Date()), item.billingCycle) : '',
+    startDate,
+    expiryDate: billingType === 'Recurring' && billingCycle !== 'None'
+      ? addBillingCycle(startDate, billingCycle)
+      : '',
     status: 'Active',
     autoRenew: false,
     provider: '',
     domainName: '',
     externalReference: '',
-    notes: item.description || '',
+    notes: item.description || item.notes || '',
   };
 }
 
@@ -354,19 +364,5 @@ export function emptyServiceForm(clientId = '', catalogueItem = null) {
     domainName: '',
     externalReference: '',
     notes: '',
-  };
-}
-
-export function emptyCatalogueForm() {
-  return {
-    name: '',
-    serviceLine: 'infrastructure',
-    category: 'Hosting',
-    billingType: 'Recurring',
-    billingCycle: 'Annual',
-    defaultAmount: '',
-    currency: DEFAULT_CURRENCY,
-    description: '',
-    active: true,
   };
 }

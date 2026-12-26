@@ -13,11 +13,11 @@ Clients do **not** get login accounts in this release. The module is for SpenFel
 | Renewal radar | `/admin/clients` | Active clients, active recurring services, due within 30/60 days, expired count, normalised monthly recurring equivalent, one-off total, upcoming expiries, and service-line breakdown. |
 | Clients | `/admin/clients/accounts` | Searchable directory with type/status filters, client create/edit, and a client detail page listing all services with inline renew/edit actions. |
 | Services & renewals | `/admin/clients/services` | Master list of all services sorted by expiry, with client, renewal-window, billing, and service-line filters; create/edit from scratch or from the catalogue; one-click **Renew**. |
-| Service catalogue | `/admin/clients/catalogue` | Reusable offerings with default billing type, cycle, price and currency; enable/disable items; explicit one-time starter import. |
+| Service catalogue | `/admin/clients/catalogue` | Read-only offerings derived from recorded `clientServices`: distinct service names with the latest billing type, cycle, price, currency and usage count. Choosing one pre-fills a new service; no catalogue records are created. |
 
 ## Data model
 
-All three collections are private and admin-only.
+Both collections are private and admin-only. The catalogue is derived in memory from `clientServices`; there is no `clientServiceCatalogue` collection.
 
 ### `clientAccounts/{accountId}`
 `name`, `clientType`, `status`, optional `contactName`, `contactEmail`, `contactPhone`, `whatsapp`, `accountOwner`, `notes`, `leadId`, `convertedFromLeadAt`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`.
@@ -38,8 +38,8 @@ Service lines mirror the six service strategies plus `infrastructure` (hosting/d
 7. `infrastructure` — hosting, domain registration and renewals.
 8. `other` — ad-hoc services.
 
-### `clientServiceCatalogue/{itemId}`
-`name`, `serviceLine`, `category`, `billingType`, `billingCycle`, `defaultAmount`, `currency`, `description`, `active`, and audit fields. Choosing a catalogue item pre-fills a new service record; later catalogue changes do not alter recorded services.
+### Derived service catalogue
+`deriveCatalogueFromServices()` groups recorded `clientServices` by normalised `serviceName`, keeps the most recently updated record's `serviceLine`, `category`, `billingType`, `billingCycle`, `amount`, `currency` and `notes` as defaults, and counts usage. It is read-only: adding or editing a service updates the catalogue automatically, and choosing an offering only pre-fills a new service form.
 
 ## Renewal rules
 
@@ -54,11 +54,15 @@ Service lines mirror the six service strategies plus `infrastructure` (hosting/d
 - **CRM → Client Area:** On a Won lead (`/admin/crm/leads/{leadId}`), **Create client** converts the lead into a `clientAccounts` record with the lead's organisation and contact details, then opens the client record. The lead keeps `convertedClientAccountId` and a change activity entry; repeated clicks return the same account.
 - **Client Area → Finance:** Client detail and the services table offer **Record payment** / **Payment**, which opens `/admin/finance` with prefilled type, amount, currency, description, `clientAccountId`, `clientServiceId` and optional `renewalId`. Finance transactions store these links alongside existing `projectId`/`leadId` links, are selectable in the transaction form, and display links back to the client account in transaction detail.
 - **Client detail:** Shows the originating CRM lead and linked finance transactions for the client and its services.
-- `crmLeads` allow optional `convertedProjectId` and `convertedClientAccountId`; `financeTransactions` allow optional `clientAccountId`, `clientServiceId` and `renewalId` (string or null, max 128 characters). Posted finance transactions remain immutable except the existing whitelist of reconciliation/status fields.
+- `crmLeads` allow optional `convertedProjectId` and `convertedClientAccountId`; `financeTransactions` allow optional `clientAccountId`, `clientServiceId` and `renewalId` (string or null, max 128 characters). Posted finance transactions remain immutable except the whitelist of reconciliation/status fields and statement backdating (`date`, `reconciledAt` in `YYYY-MM-DD`, `reconciledBy`, `notes`). On **Mark as reconciled**, admins can set a past reconciliation date and optionally backdate the transaction date, which appends an audit note; ledger entries remain immutable.
+
+## Seeding demo data
+
+`npm run seed:crm:samples` writes 5 deterministic, linked sample records to each of `crmLeads`, `clientAccounts`, `clientServices` and `financeTransactions` (plus balanced `financeEntries`) on the local emulator only. Re-running is a no-op; no `clientServiceCatalogue` records are created.
 
 ## Security and tests
 
-`firestore.rules` grants admin-only `get/list/create/update` on the three collections with schema validation, `createdAt == request.time` on create, `createdAt` immutability on update, and `allow delete: if false`. The catch-all match rule denies unmatched collections.
+`firestore.rules` grants admin-only `get/list/create/update` on both collections with schema validation, `createdAt == request.time` on create, `createdAt` immutability on update, and `allow delete: if false`. The catch-all match rule denies unmatched collections (including `clientServiceCatalogue`).
 
 ```bash
 npm run test:crm                   # includes scripts/tests/clientAreaUtils.test.js

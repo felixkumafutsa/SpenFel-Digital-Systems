@@ -2,19 +2,15 @@ import {
   addDoc,
   collection,
   doc,
-  getDocs,
   onSnapshot,
   runTransaction,
   serverTimestamp,
   updateDoc,
-  writeBatch,
 } from 'firebase/firestore';
 import { db as appDb } from '../../firebase';
-import { STARTER_CATALOGUE } from './clientConstants.js';
 import {
   addBillingCycle,
   buildAccountPayload,
-  buildCataloguePayload,
   buildServicePayload,
   normalizeText,
   toDateInputValue,
@@ -22,7 +18,6 @@ import {
 
 export const CLIENT_ACCOUNTS_COLLECTION = 'clientAccounts';
 export const CLIENT_SERVICES_COLLECTION = 'clientServices';
-export const CLIENT_CATALOGUE_COLLECTION = 'clientServiceCatalogue';
 export const CRM_LEADS_COLLECTION = 'crmLeads';
 
 let clientDb = appDb;
@@ -45,14 +40,6 @@ export function subscribeClientAccounts(onData, onError) {
 export function subscribeClientServices(onData, onError) {
   return onSnapshot(
     collection(clientDb, CLIENT_SERVICES_COLLECTION),
-    (snapshot) => onData(orderByUpdated(snapshot.docs.map(mapDoc))),
-    onError,
-  );
-}
-
-export function subscribeClientCatalogue(onData, onError) {
-  return onSnapshot(
-    collection(clientDb, CLIENT_CATALOGUE_COLLECTION),
     (snapshot) => onData(orderByUpdated(snapshot.docs.map(mapDoc))),
     onError,
   );
@@ -113,50 +100,6 @@ export async function renewClientService(service, userId, referenceDate = new Da
     updatedBy: userId || null,
   });
   return nextExpiryDate;
-}
-
-export async function createCatalogueItem(values, userId) {
-  const payload = buildCataloguePayload(values, userId);
-  const ref = await addDoc(collection(clientDb, CLIENT_CATALOGUE_COLLECTION), {
-    ...payload,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-  });
-  return ref.id;
-}
-
-export async function updateCatalogueItem(itemId, values, userId) {
-  const payload = buildCataloguePayload(values, userId);
-  delete payload.createdBy;
-  await updateDoc(doc(clientDb, CLIENT_CATALOGUE_COLLECTION, itemId), {
-    ...payload,
-    updatedAt: serverTimestamp(),
-  });
-}
-
-export async function setCatalogueActive(itemId, active, userId) {
-  await updateDoc(doc(clientDb, CLIENT_CATALOGUE_COLLECTION, itemId), {
-    active: active === true,
-    updatedAt: serverTimestamp(),
-    updatedBy: userId || null,
-  });
-}
-
-/** Explicit, one-time import; never overwrites an existing catalogue. */
-export async function importStarterCatalogue(userId) {
-  const existing = await getDocs(collection(clientDb, CLIENT_CATALOGUE_COLLECTION));
-  if (!existing.empty) return 0;
-  const batch = writeBatch(clientDb);
-  STARTER_CATALOGUE.forEach((item) => {
-    const ref = doc(collection(clientDb, CLIENT_CATALOGUE_COLLECTION));
-    batch.set(ref, {
-      ...buildCataloguePayload(item, userId),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
-  });
-  await batch.commit();
-  return STARTER_CATALOGUE.length;
 }
 
 /**

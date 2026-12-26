@@ -15,7 +15,7 @@ import {
 import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from 'firebase/storage';
 import { db as appDb, storage as appStorage } from '../../firebase';
 import { DEFAULT_BASE_CURRENCY, DEFAULT_CATEGORIES, DEFAULT_FUNDS } from './financeConstants';
-import { computeFundShares, normalizeText, roundMoney, sum, toDateInputValue, validateTransaction } from './financeUtils';
+import { computeFundShares, isValidFinanceDate, normalizeText, roundMoney, sum, toDateInputValue, validateTransaction } from './financeUtils';
 import { buildReversalEntries, isPostedFinanceStatus } from './financeCorrectionUtils';
 
 export const FINANCE_ACCOUNTS_COLLECTION = 'financeAccounts';
@@ -132,7 +132,7 @@ export async function createAllocationPolicy(values, userId) {
   return ref.id;
 }
 
-function buildTransactionEntries({ type, amount, accountId, fundId, fromFundId, toFundId, categoryId, policy, description, feeAmount = 0, feeFundId = '' }) {
+export function buildTransactionEntries({ type, amount, accountId, fundId, fromFundId, toFundId, categoryId, policy, description, feeAmount = 0, feeFundId = '' }) {
   const amt = roundMoney(Number(amount) || 0);
   const fee = roundMoney(Number(feeAmount) || 0);
   if (type === 'Income') {
@@ -428,17 +428,27 @@ export async function postFinanceDraft(txId, userId) {
   return ref.id;
 }
 
-export async function reconcileFinanceTransaction(txId, { notes = '', reconciledAt = '' } = {}, userId) {
+export async function reconcileFinanceTransaction(txId, { notes = '', reconciledAt = '', date = '' } = {}, userId) {
+  const resolvedReconciledAt = reconciledAt || toDateInputValue(new Date());
+  if (!isValidFinanceDate(resolvedReconciledAt)) throw new Error('Enter a valid reconciliation date.');
+  if (date && !isValidFinanceDate(date)) throw new Error('Enter a valid backdated transaction date.');
   const ref = doc(financeDb, FINANCE_TRANSACTIONS_COLLECTION, txId);
   await runTransaction(financeDb, async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists()) throw new Error('Transaction not found.');
-    if (!isPostedFinanceStatus(snap.data().status)) throw new Error('Only posted transactions can be reconciled.');
+    const current = snap.data();
+    if (!isPostedFinanceStatus(current.status)) throw new Error('Only posted transactions can be reconciled.');
+    const nextDate = date || current.date;
+    const existingNotes = normalizeText(notes) || normalizeText(current.notes);
+    const auditNote = nextDate !== current.date
+      ? `[Backdated from ${current.date} to ${nextDate} on reconciliation]`
+      : '';
     tx.update(ref, {
       status: 'Reconciled',
-      reconciledAt: reconciledAt || toDateInputValue(new Date()),
+      date: nextDate,
+      reconciledAt: resolvedReconciledAt,
       reconciledBy: userId || null,
-      notes: normalizeText(notes) || normalizeText(snap.data().notes),
+      notes: [existingNotes, auditNote].filter(Boolean).join(' '),
       updatedAt: serverTimestamp(),
       updatedBy: userId || null,
     });

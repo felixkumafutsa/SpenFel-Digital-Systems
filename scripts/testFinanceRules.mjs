@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { deleteApp } from 'firebase/app';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { addDoc, collection, getDocs, serverTimestamp } from 'firebase/firestore';
+import { addDoc, collection, doc, getDoc, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
 import {
   ADMIN_EMAIL,
   ADMIN_PASSWORD,
@@ -104,6 +104,35 @@ async function main() {
         collection(adminContext.db, 'financeTransactions'),
         txPayload({ date: '', status: 'Posted' }),
       ));
+    });
+
+    await test('admin can backdate a posted transaction and set a past reconciliation date', async () => {
+      const ref = await addDoc(collection(adminContext.db, 'financeTransactions'), txPayload());
+      createdTxIds.push(ref.id);
+      await updateDoc(doc(adminContext.db, 'financeTransactions', ref.id), {
+        date: '2026-11-03',
+        status: 'Reconciled',
+        reconciledAt: '2026-11-05',
+        notes: 'Matched to November statement',
+        updatedAt: serverTimestamp(),
+      });
+      const snap = await getDoc(doc(adminContext.db, 'financeTransactions', ref.id));
+      assert.equal(snap.data().date, '2026-11-03');
+      assert.equal(snap.data().reconciledAt, '2026-11-05');
+    });
+
+    await test('invalid reconciliation and backdated transaction dates are rejected', async () => {
+      const ref = await addDoc(collection(adminContext.db, 'financeTransactions'), txPayload());
+      createdTxIds.push(ref.id);
+      await expectDenied('invalid reconciledAt', () => updateDoc(doc(adminContext.db, 'financeTransactions', ref.id), {
+        status: 'Reconciled',
+        reconciledAt: '05/11/2026',
+        updatedAt: serverTimestamp(),
+      }));
+      await expectDenied('invalid backdated date', () => updateDoc(doc(adminContext.db, 'financeTransactions', ref.id), {
+        date: 'not-a-date',
+        updatedAt: serverTimestamp(),
+      }));
     });
 
     await test('non-admin users cannot read or write finance data', async () => {
