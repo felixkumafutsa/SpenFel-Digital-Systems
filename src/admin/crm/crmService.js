@@ -29,6 +29,7 @@ import {
   toDateInputValue,
 } from './crmUtils';
 import { buildFollowUpPayload, describeFollowUpChange, hasFollowUpChange } from './crmFollowUpUtils';
+import { createClientAccountFromLead as createClientAccountRecord } from '../clients/clientAreaService.js';
 import {
   BOARD_COLUMN_LIMIT,
   FOLLOW_UP_BUCKET_LIMIT,
@@ -387,9 +388,21 @@ export async function createLead(values, userId) {
   return docRef.id;
 }
 
+/** Idempotently creates a client account from a Won lead and links both records. */
+export async function createClientAccountFromLead(lead, userId) {
+  const result = await createClientAccountRecord(lead, userId);
+  if (result.created) {
+    await recordChangeActivity(lead.id, 'Client account created', `Created client account ${result.id} from this lead.`, userId).catch(() => {});
+  }
+  return result;
+}
+
 export async function updateLead(leadId, values, userId, previousLead = null) {
   const payload = sanitizeLead(values, userId);
   const { archived: _archived, createdAt: _createdAt, createdBy: _createdBy, ...safePayload } = payload;
+  // Preserve cross-module links established by explicit actions.
+  if (!safePayload.convertedProjectId && previousLead?.convertedProjectId) safePayload.convertedProjectId = previousLead.convertedProjectId;
+  if (!safePayload.convertedClientAccountId && previousLead?.convertedClientAccountId) safePayload.convertedClientAccountId = previousLead.convertedClientAccountId;
   const refDoc = doc(crmDb, CRM_LEADS_COLLECTION, leadId);
   await updateDoc(refDoc, {
     ...safePayload,

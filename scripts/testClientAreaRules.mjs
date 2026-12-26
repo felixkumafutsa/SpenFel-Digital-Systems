@@ -16,7 +16,8 @@ import {
   setAdminGrant,
 } from './crmEmulatorHelpers.mjs';
 import { STARTER_CATALOGUE } from '../src/admin/clients/clientConstants.js';
-import { importStarterCatalogue, setClientAreaDb } from '../src/admin/clients/clientAreaService.js';
+import { createClientAccountFromLead, importStarterCatalogue, setClientAreaDb } from '../src/admin/clients/clientAreaService.js';
+import { EMPTY_LEAD, sanitizeLead } from '../src/admin/crm/crmUtils.js';
 
 const results = [];
 
@@ -88,6 +89,42 @@ function cataloguePayload(overrides = {}) {
   };
 }
 
+function leadPayload(overrides = {}) {
+  return {
+    ...sanitizeLead({
+      ...EMPTY_LEAD,
+      organisationName: 'Tsogolo Lathu Foundation',
+      status: 'Won',
+      email: 'info@tsogolo.example',
+      phone: '+265 999 000 111',
+    }, 'admin'),
+    archived: false,
+    archivedAt: null,
+    archivedBy: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    createdBy: 'admin',
+    updatedBy: 'admin',
+    ...overrides,
+  };
+}
+
+function transactionPayload(overrides = {}) {
+  return {
+    date: '2026-12-26',
+    reference: 'INV-001',
+    description: 'Annual hosting',
+    type: 'Income',
+    status: 'Posted',
+    currency: 'MWK',
+    baseAmount: 180000,
+    accountId: 'account-1',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    ...overrides,
+  };
+}
+
 async function main() {
   await ensureEmulators();
 
@@ -101,7 +138,7 @@ async function main() {
   await signInWithEmailAndPassword(adminContext.auth, ADMIN_EMAIL, ADMIN_PASSWORD);
   await signInWithEmailAndPassword(nonAdminContext.auth, NON_ADMIN_EMAIL, NON_ADMIN_PASSWORD);
 
-  const created = { clientAccounts: [], clientServices: [], clientServiceCatalogue: [] };
+  const created = { clientAccounts: [], clientServices: [], clientServiceCatalogue: [], crmLeads: [], financeTransactions: [] };
   const track = (collectionName, ref) => { created[collectionName].push(ref.id); return ref; };
 
   try {
@@ -168,6 +205,59 @@ async function main() {
       const after = await getDocs(collection(adminContext.db, 'clientServiceCatalogue'));
       assert.equal(after.size, STARTER_CATALOGUE.length);
       after.docs.forEach((item) => track('clientServiceCatalogue', item));
+    });
+
+    await test('Won lead converts idempotently to a linked client account', async () => {
+      setClientAreaDb(adminContext.db);
+      const leadRef = track('crmLeads', await addDoc(collection(adminContext.db, 'crmLeads'), leadPayload()));
+      const lead = { id: leadRef.id, ...(await getDoc(leadRef)).data() };
+      const first = await createClientAccountFromLead(lead, adminUid);
+      assert.equal(first.created, true);
+      track('clientAccounts', doc(adminContext.db, 'clientAccounts', first.id));
+      const account = await getDoc(doc(adminContext.db, 'clientAccounts', first.id));
+      assert.equal(account.data().leadId, lead.id);
+      assert.equal(account.data().name, 'Tsogolo Lathu Foundation');
+      const linkedLead = await getDoc(leadRef);
+      assert.equal(linkedLead.data().convertedClientAccountId, first.id);
+
+      const second = await createClientAccountFromLead({ id: leadRef.id, ...linkedLead.data() }, adminUid);
+      assert.equal(second.created, false);
+      assert.equal(second.id, first.id);
+    });
+
+    await test('cross-module link fields are valid and type-checked across collections', async () => {
+      const leadRef = track('crmLeads', await addDoc(collection(adminContext.db, 'crmLeads'), leadPayload({ convertedClientAccountId: 'account-1', convertedProjectId: 'project-1' })));
+      assert.equal((await getDoc(leadRef)).data().convertedClientAccountId, 'account-1');
+
+      const accountRef = track('clientAccounts', await addDoc(collection(adminContext.db, 'clientAccounts'), accountPayload({ leadId: leadRef.id, convertedFromLeadAt: '2026-12-26' })));
+      const serviceRef = track('clientServices', await addDoc(collection(adminContext.db, 'clientServices'), servicePayload(accountRef.id, {
+        leadId: leadRef.id,
+        projectId: 'project-1',
+        financeTransactionId: 'tx-1',
+        renewalId: 'renewal-1',
+      })));
+      const txRef = track('financeTransactions', await addDoc(collection(adminContext.db, 'financeTransactions'), transactionPayload({
+        clientAccountId: accountRef.id,
+        clientServiceId: serviceRef.id,
+        renewalId: 'renewal-1',
+      })));
+      const savedTx = await getDoc(txRef);
+      assert.equal(savedTx.data().clientAccountId, accountRef.id);
+      assert.equal(savedTx.data().clientServiceId, serviceRef.id);
+
+      await expectDenied('invalid lead back-link', () => addDoc(
+        collection(adminContext.db, 'clientAccounts'),
+        accountPayload({ leadId: 123 }),
+      ));
+      await expectDenied('invalid service link', () => addDoc(
+        collection(adminContext.db, 'clientServices'),
+        servicePayload(accountRef.id, { projectId: 123 }),
+      ));
+      await expectDenied('invalid finance client link', () => addDoc(
+        collection(adminContext.db, 'financeTransactions'),
+        transactionPayload({ clientAccountId: 123 }),
+      ));
+      await expectDenied('invalid lead conversion link', () => updateDoc(leadRef, { convertedClientAccountId: 123, updatedAt: serverTimestamp() }));
     });
 
     await test('non-admin users cannot read or write client area data', async () => {

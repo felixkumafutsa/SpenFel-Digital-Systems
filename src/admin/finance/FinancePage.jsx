@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import {
   AlertCircle,
   ArrowDownLeft,
@@ -63,6 +64,7 @@ import { analyzeWorkbookRows, buildImportTransactions, parseWorkbookFile } from 
 import { buildMonthlySeries, isPostedFinanceStatus } from './financeCorrectionUtils';
 import { getFinanceReadiness, OPEN_FINANCE_CONFIRMATIONS } from './financeSetupNotes';
 import FinanceTransactionDetail from './FinanceTransactionDetail';
+import { subscribeClientAccounts, subscribeClientServices } from '../clients/clientAreaService.js';
 import { CrmSkeleton, useCrmToast } from '../crm/CrmUi';
 
 const EMPTY_ACCOUNT = { name: '', type: 'Bank', currency: DEFAULT_BASE_CURRENCY, openingBalance: '', openingDate: toDateInputValue(new Date()), notes: '' };
@@ -84,6 +86,9 @@ const EMPTY_TX = {
   allocationPolicyId: '',
   projectId: '',
   leadId: '',
+  clientAccountId: '',
+  clientServiceId: '',
+  renewalId: '',
   receiptRefs: '',
   notes: '',
   source: 'manual',
@@ -126,7 +131,10 @@ function amountPrefix(type) {
 
 export default function FinancePage() {
   const notify = useCrmToast();
+  const location = useLocation();
   const [accounts, setAccounts] = useState([]);
+  const [clientAccounts, setClientAccounts] = useState([]);
+  const [clientServices, setClientServices] = useState([]);
   const [funds, setFunds] = useState([]);
   const [categories, setCategories] = useState([]);
   const [policies, setPolicies] = useState([]);
@@ -184,6 +192,8 @@ export default function FinancePage() {
     unsubs.push(subscribeFinancePolicies(safe(setPolicies), onErr('policies')));
     unsubs.push(subscribeFinanceTransactions(safe((rows) => { setTransactions(rows); setLoading(false); }), onErr('transactions')));
     unsubs.push(subscribeFinanceEntries(safe(setEntries), onErr('entries')));
+    unsubs.push(subscribeClientAccounts(safe(setClientAccounts), (err) => console.error('client accounts', err)));
+    unsubs.push(subscribeClientServices(safe(setClientServices), (err) => console.error('client services', err)));
     return () => { mounted = false; unsubs.forEach((u) => u && u()); };
   }, []);
 
@@ -320,6 +330,10 @@ export default function FinancePage() {
         next.fromFundId = value === 'Transfer' ? current.fromFundId : '';
         next.toFundId = value === 'Transfer' ? current.toFundId : '';
       }
+      if (name === 'clientAccountId' && value && current.clientServiceId) {
+        const service = clientServices.find((item) => item.id === current.clientServiceId);
+        if (service && service.clientId !== value) next.clientServiceId = '';
+      }
       return next;
     });
     setTxErrors((current) => {
@@ -410,6 +424,25 @@ export default function FinancePage() {
     notify('Suggested fields applied. Please review before saving.', 'success');
   };
 
+  // Pre-fill from client-area handoff links (?prefill=...&clientAccountId=...&clientServiceId=...&renewalId=...).
+  useEffect(() => {
+    const params = new URLSearchParams(location.search);
+    if (params.get('prefill') !== '1') return;
+    setTxForm((current) => ({
+      ...current,
+      type: params.get('type') || current.type,
+      amount: params.get('amount') || current.amount,
+      currency: params.get('currency') || current.currency,
+      description: params.get('description') || current.description,
+      reference: params.get('reference') || current.reference,
+      clientAccountId: params.get('clientAccountId') || current.clientAccountId,
+      clientServiceId: params.get('clientServiceId') || current.clientServiceId,
+      renewalId: params.get('renewalId') || current.renewalId,
+      date: params.get('date') || current.date,
+    }));
+    setActiveTab('record');
+  }, [location.search]);
+
   const submitTx = async (event) => {
     event.preventDefault();
     const nextErrors = validateTransaction(txForm);
@@ -436,6 +469,10 @@ export default function FinancePage() {
           textPreview: String(extraction.text || '').slice(0, 4000),
           suggestion: extraction.suggestion || null,
         } : null,
+        // preserve cross-module links when form was opened from client/lead context
+        clientAccountId: txForm.clientAccountId || null,
+        clientServiceId: txForm.clientServiceId || null,
+        renewalId: txForm.renewalId || null,
       };
       await createFinanceTransaction(payload, auth.currentUser?.uid || null, { policies, funds });
       setTxForm((current) => ({
@@ -1039,6 +1076,23 @@ export default function FinancePage() {
                   )}
 
                   <label className="admin-field"><span>Notes <small>(optional)</small></span><textarea rows={3} value={txForm.notes} onChange={(e) => setTxField('notes', e.target.value)} placeholder="Internal note, receipt context, reconciliation note..." /></label>
+                  <div className="admin-field-row">
+                    <label className="admin-field"><span>Client account <small>(optional)</small></span>
+                      <select value={txForm.clientAccountId || ''} onChange={(e) => setTxField('clientAccountId', e.target.value)}>
+                        <option value="">Not linked</option>
+                        {clientAccounts.map((client) => <option key={client.id} value={client.id}>{client.name}</option>)}
+                      </select>
+                    </label>
+                    <label className="admin-field"><span>Client service <small>(optional)</small></span>
+                      <select value={txForm.clientServiceId || ''} onChange={(e) => setTxField('clientServiceId', e.target.value)}>
+                        <option value="">Not linked</option>
+                        {clientServices
+                          .filter((service) => !txForm.clientAccountId || service.clientId === txForm.clientAccountId)
+                          .map((service) => <option key={service.id} value={service.id}>{service.serviceName}</option>)}
+                      </select>
+                    </label>
+                  </div>
+                  {txForm.renewalId && <p className="crm-muted">Linked renewal: {txForm.renewalId}</p>}
                 </div>
               </div>
 

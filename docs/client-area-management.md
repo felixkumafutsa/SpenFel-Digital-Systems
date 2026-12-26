@@ -4,7 +4,7 @@
 
 Internal admin module (`/admin/clients`) for managing SpenFel's client service relationships: who has which hosting, domain, subscription, one-off implementation, sponsored training cohort or product licence, when it started, what it costs, and when it expires or renews.
 
-Clients do **not** get login accounts in this release. The module is for SpenFel staff only, and is deliberately standalone: CRM lead conversion, delivery project links, finance posting and automated reminders are future phases.
+Clients do **not** get login accounts in this release. The module is for SpenFel staff only. Won CRM leads can be converted into client accounts on demand, and client records/services link to finance transactions; automated reminders and a client-facing portal remain future phases.
 
 ## Structure
 
@@ -20,10 +20,12 @@ Clients do **not** get login accounts in this release. The module is for SpenFel
 All three collections are private and admin-only.
 
 ### `clientAccounts/{accountId}`
-`name`, `clientType`, `status`, optional `contactName`, `contactEmail`, `contactPhone`, `whatsapp`, `accountOwner`, `notes`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`.
+`name`, `clientType`, `status`, optional `contactName`, `contactEmail`, `contactPhone`, `whatsapp`, `accountOwner`, `notes`, `leadId`, `convertedFromLeadAt`, `createdAt`, `createdBy`, `updatedAt`, `updatedBy`.
+
+`leadId` points back to the originating `crmLeads/{leadId}` when the account was created with **Create client** on a Won lead. Conversion is idempotent (`clientAccounts/lead_{leadId}`) and writes `crmLeads/{leadId}.convertedClientAccountId` in the same transaction.
 
 ### `clientServices/{serviceId}`
-`clientId`, `serviceName`, `serviceLine`, `category`, `billingType` (`Recurring` / `One-off`), `billingCycle` (`Monthly`, `Quarterly`, `Annual`, `Every 2 years`, `None`), `amount`, `currency`, `startDate`, `expiryDate`, `status` (`Pending`, `Active`, `Paused`, `Cancelled`, `Completed`), `autoRenew`, optional `provider`, `domainName`, `externalReference`, `notes`, `lastRenewedAt`, and audit fields.
+`clientId`, `serviceName`, `serviceLine`, `category`, `billingType` (`Recurring` / `One-off`), `billingCycle` (`Monthly`, `Quarterly`, `Annual`, `Every 2 years`, `None`), `amount`, `currency`, `startDate`, `expiryDate`, `status` (`Pending`, `Active`, `Paused`, `Cancelled`, `Completed`), `autoRenew`, optional `provider`, `domainName`, `externalReference`, `notes`, `lastRenewedAt`, `leadId`, `projectId`, `financeTransactionId`, `renewalId`, and audit fields.
 
 Service lines mirror the six service strategies plus `infrastructure` (hosting/domains) and `other`:
 
@@ -47,6 +49,13 @@ Service lines mirror the six service strategies plus `infrastructure` (hosting/d
 - Monthly recurring equivalent normalises Quarterly ÷ 3, Annual ÷ 12 and Every 2 years ÷ 24; mixed currencies are displayed without FX conversion.
 - No passwords or access secrets are stored — only provider names, domain names and external references.
 
+## CRM and finance links
+
+- **CRM → Client Area:** On a Won lead (`/admin/crm/leads/{leadId}`), **Create client** converts the lead into a `clientAccounts` record with the lead's organisation and contact details, then opens the client record. The lead keeps `convertedClientAccountId` and a change activity entry; repeated clicks return the same account.
+- **Client Area → Finance:** Client detail and the services table offer **Record payment** / **Payment**, which opens `/admin/finance` with prefilled type, amount, currency, description, `clientAccountId`, `clientServiceId` and optional `renewalId`. Finance transactions store these links alongside existing `projectId`/`leadId` links, are selectable in the transaction form, and display links back to the client account in transaction detail.
+- **Client detail:** Shows the originating CRM lead and linked finance transactions for the client and its services.
+- `crmLeads` allow optional `convertedProjectId` and `convertedClientAccountId`; `financeTransactions` allow optional `clientAccountId`, `clientServiceId` and `renewalId` (string or null, max 128 characters). Posted finance transactions remain immutable except the existing whitelist of reconciliation/status fields.
+
 ## Security and tests
 
 `firestore.rules` grants admin-only `get/list/create/update` on the three collections with schema validation, `createdAt == request.time` on create, `createdAt` immutability on update, and `allow delete: if false`. The catch-all match rule denies unmatched collections.
@@ -59,4 +68,4 @@ npm run test:crm:emulator          # all rules + integration suites
 
 ## Later phases
 
-Won CRM lead → client account conversion, links to delivery projects and finance transactions, renewal notification emails/SMS, contract/invoice attachments, and a client-facing login portal.
+Automatic lead conversion on status change, linking client services to delivery projects, renewal notification emails/SMS, contract/invoice attachments, and a client-facing login portal.

@@ -11,7 +11,7 @@ import {
   Plus,
 } from 'lucide-react';
 import { auth } from '../../firebase';
-import { archiveLead, setLeadStatus, subscribeLead, subscribeLeadActivities } from './crmService';
+import { archiveLead, createClientAccountFromLead, setLeadStatus, subscribeLead, subscribeLeadActivities } from './crmService';
 import { createProjectFromLead, getProjectByOriginatingLead } from '../projects/projectService';
 import { LEAD_STATUSES } from './crmConstants';
 import { formatCurrency, formatDate, formatDateTime, isDueToday, isOverdue } from './crmUtils';
@@ -42,6 +42,7 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
   const [busy, setBusy] = useState(false);
   const [linkedProject, setLinkedProject] = useState(null);
   const [projectBusy, setProjectBusy] = useState(false);
+  const [clientBusy, setClientBusy] = useState(false);
 
   useEffect(() => {
     if (!leadId) return undefined;
@@ -129,6 +130,21 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
     }
   };
 
+  const handleCreateClientAccount = async () => {
+    if (!lead) return;
+    setClientBusy(true);
+    try {
+      const result = await createClientAccountFromLead(lead, auth.currentUser?.uid || null);
+      notify(result.created ? 'Client account created from this lead.' : 'Client account already exists for this lead.', result.created ? 'success' : 'info');
+      navigate(`/admin/clients/accounts/${result.id}`);
+    } catch (error) {
+      console.error('Failed to create client account from lead:', error);
+      notify('Could not create a client account from this lead.', 'error');
+    } finally {
+      setClientBusy(false);
+    }
+  };
+
   if (leadState.status === 'loading') {
     return <CrmSkeleton variant="detail" count={4} />;
   }
@@ -167,6 +183,13 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
               <button type="button" className="admin-button admin-button--quiet" onClick={handleCreateProject} disabled={projectBusy}><Briefcase size={16} /> {projectBusy ? 'Creating…' : 'Create project'}</button>
             )
           )}
+          {lead.status === 'Won' && (
+            lead.convertedClientAccountId ? (
+              <Link to={`/admin/clients/accounts/${lead.convertedClientAccountId}`} className="admin-button admin-button--quiet"><Briefcase size={16} /> Open client</Link>
+            ) : (
+              <button type="button" className="admin-button admin-button--quiet" onClick={handleCreateClientAccount} disabled={clientBusy}><Briefcase size={16} /> {clientBusy ? 'Creating…' : 'Create client'}</button>
+            )
+          )}
           <button type="button" className="admin-button admin-button--primary" onClick={() => setShowActivity(true)}><Plus size={16} /> Record activity</button>
         </div>
       </div>
@@ -203,6 +226,7 @@ export default function LeadDetailPage({ leadId: leadIdProp }) {
             <DetailItem label="Priority"><span className={`crm-badge crm-badge--priority-${String(lead.priority || 'medium').toLowerCase()}`}>{lead.priority}</span></DetailItem>
             <DetailItem label="Loss reason" value={lead.status === 'Lost' ? lead.lossReason || 'Not specified' : '—'} />
             <DetailItem label="Delivery project">{linkedProject?.id ? <Link className="crm-link" to={`/admin/projects/${linkedProject.id}`}>{linkedProject.name || linkedProject.id}</Link> : (lead.convertedProjectId ? <Link className="crm-link" to={`/admin/projects/${lead.convertedProjectId}`}>{lead.convertedProjectId}</Link> : '—')}</DetailItem>
+            <DetailItem label="Client account">{lead.convertedClientAccountId ? <Link className="crm-link" to={`/admin/clients/accounts/${lead.convertedClientAccountId}`}>{lead.convertedClientAccountId}</Link> : '—'}</DetailItem>
           </dl>
           <label className="admin-field crm-status-field"><span>Change status</span>
             <select value={lead.status} disabled={busy} onChange={(e) => changeStatus(e.target.value)}>

@@ -308,6 +308,8 @@ service cloud.firestore {
         ))
         && (!data.keys().hasAny(['archivedAt']) || data.archivedAt == null || data.archivedAt is timestamp)
         && (!data.keys().hasAny(['archivedBy']) || data.archivedBy == null || data.archivedBy is string)
+        && (!data.keys().hasAny(['convertedProjectId']) || isOptionalString(data.convertedProjectId, 128))
+        && (!data.keys().hasAny(['convertedClientAccountId']) || isOptionalString(data.convertedClientAccountId, 128))
         && data.archived is bool
         && (data.createdBy == null || data.createdBy is string)
         && (data.updatedBy == null || data.updatedBy is string);
@@ -485,6 +487,9 @@ service cloud.firestore {
         && (!data.keys().hasAny(['description']) || isOptionalString(data.description, 500))
         && (!data.keys().hasAny(['projectId']) || data.projectId == null || isOptionalString(data.projectId, 128))
         && (!data.keys().hasAny(['leadId']) || data.leadId == null || isOptionalString(data.leadId, 128))
+        && (!data.keys().hasAny(['clientAccountId']) || data.clientAccountId == null || isOptionalString(data.clientAccountId, 128))
+        && (!data.keys().hasAny(['clientServiceId']) || data.clientServiceId == null || isOptionalString(data.clientServiceId, 128))
+        && (!data.keys().hasAny(['renewalId']) || data.renewalId == null || isOptionalString(data.renewalId, 128))
         && (!data.keys().hasAny(['attachment']) || data.attachment == null || data.attachment is map)
         && (!data.keys().hasAny(['attachmentName']) || isOptionalString(data.attachmentName, 260))
         && (!data.keys().hasAny(['attachmentUrl']) || isOptionalString(data.attachmentUrl, 2000))
@@ -524,7 +529,8 @@ service cloud.firestore {
       return data.keys().hasAll(['name', 'clientType', 'status', 'createdAt', 'updatedAt'])
         && data.keys().hasOnly([
           'name', 'clientType', 'status', 'contactName', 'contactEmail', 'contactPhone',
-          'whatsapp', 'accountOwner', 'notes', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+          'whatsapp', 'accountOwner', 'notes', 'leadId', 'convertedFromLeadAt',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && isNonEmptyString(data.name, 160)
         && data.clientType in ['NGO', 'School / College', 'Business / SME', 'Training sponsor', 'Development partner', 'Product subscriber', 'Other']
@@ -535,6 +541,8 @@ service cloud.firestore {
         && (!data.keys().hasAny(['whatsapp']) || isOptionalString(data.whatsapp, 40))
         && (!data.keys().hasAny(['accountOwner']) || isOptionalString(data.accountOwner, 120))
         && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 4000))
+        && (!data.keys().hasAny(['leadId']) || isOptionalString(data.leadId, 128))
+        && (!data.keys().hasAny(['convertedFromLeadAt']) || isOptionalString(data.convertedFromLeadAt, 40))
         && (!data.keys().hasAny(['createdBy']) || data.createdBy == null || data.createdBy is string)
         && (!data.keys().hasAny(['updatedBy']) || data.updatedBy == null || data.updatedBy is string);
     }
@@ -562,7 +570,8 @@ service cloud.firestore {
           'clientId', 'serviceName', 'serviceLine', 'category', 'billingType',
           'billingCycle', 'amount', 'currency', 'startDate', 'expiryDate',
           'status', 'autoRenew', 'provider', 'domainName', 'externalReference',
-          'notes', 'lastRenewedAt', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
+          'notes', 'lastRenewedAt', 'leadId', 'projectId', 'financeTransactionId', 'renewalId',
+          'createdAt', 'updatedAt', 'createdBy', 'updatedBy'
         ])
         && isNonEmptyString(data.clientId, 128)
         && isNonEmptyString(data.serviceName, 160)
@@ -584,6 +593,10 @@ service cloud.firestore {
         && (!data.keys().hasAny(['externalReference']) || isOptionalString(data.externalReference, 120))
         && (!data.keys().hasAny(['notes']) || isOptionalString(data.notes, 4000))
         && (!data.keys().hasAny(['lastRenewedAt']) || isOptionalDateString(data.lastRenewedAt))
+        && (!data.keys().hasAny(['leadId']) || isOptionalString(data.leadId, 128))
+        && (!data.keys().hasAny(['projectId']) || isOptionalString(data.projectId, 128))
+        && (!data.keys().hasAny(['financeTransactionId']) || isOptionalString(data.financeTransactionId, 128))
+        && (!data.keys().hasAny(['renewalId']) || isOptionalString(data.renewalId, 128))
         && (!data.keys().hasAny(['createdBy']) || data.createdBy == null || data.createdBy is string)
         && (!data.keys().hasAny(['updatedBy']) || data.updatedBy == null || data.updatedBy is string);
     }

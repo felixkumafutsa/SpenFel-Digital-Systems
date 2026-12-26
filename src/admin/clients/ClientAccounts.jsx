@@ -96,10 +96,14 @@ function AccountForm({ record, onClose, onSaved, accounts }) {
   );
 }
 
-function ClientDetail({ account, services, onEdit, onBack }) {
+function ClientDetail({ account, services, transactions, onEdit, onBack }) {
   const notify = useCrmToast();
   const [renewingId, setRenewingId] = useState('');
   const clientServices = useMemo(() => getClientServices(services, account.id), [services, account.id]);
+  const linkedTransactions = useMemo(() => {
+    const serviceIds = new Set(clientServices.map((service) => service.id));
+    return transactions.filter((tx) => tx.clientAccountId === account.id || (tx.clientServiceId && serviceIds.has(tx.clientServiceId)));
+  }, [transactions, account.id, clientServices]);
   const totalsByCurrency = useMemo(() => {
     const totals = new Map();
     clientServices.forEach((service) => {
@@ -132,6 +136,7 @@ function ClientDetail({ account, services, onEdit, onBack }) {
         <div className="crm-heading-actions">
           <button className="admin-button admin-button--quiet" type="button" onClick={onBack}><ArrowLeft size={16} /> All clients</button>
           <button className="admin-button admin-button--quiet" type="button" onClick={() => onEdit(account)}><Edit3 size={16} /> Edit client</button>
+          <Link className="admin-button admin-button--quiet" to={`/admin/finance?prefill=1&type=Income&clientAccountId=${encodeURIComponent(account.id)}`}><Plus size={16} /> Record payment</Link>
           <Link className="admin-button admin-button--primary" to={`/admin/clients/services?client=${encodeURIComponent(account.id)}&new=1`}><Plus size={16} /> Add service</Link>
         </div>
       </div>
@@ -176,6 +181,7 @@ function ClientDetail({ account, services, onEdit, onBack }) {
                       <td><ClientBadge tone={renewal.tone}>{renewal.label}</ClientBadge></td>
                       <td className="client-area__actions">
                         {canRenew && <button className="admin-button admin-button--small" type="button" disabled={renewingId === service.id} onClick={() => renew(service)}>Renew</button>}
+                        <Link className="admin-button admin-button--small admin-button--quiet" to={`/admin/finance?prefill=1&type=Income&amount=${encodeURIComponent(service.amount || 0)}&currency=${encodeURIComponent(service.currency || '')}&description=${encodeURIComponent(service.serviceName)}&clientAccountId=${encodeURIComponent(account.id)}&clientServiceId=${encodeURIComponent(service.id)}`}>Payment</Link>
                         <Link className="admin-button admin-button--small admin-button--quiet" to={`/admin/clients/services?client=${encodeURIComponent(account.id)}&edit=${encodeURIComponent(service.id)}`}>Edit</Link>
                       </td>
                     </tr>
@@ -186,6 +192,35 @@ function ClientDetail({ account, services, onEdit, onBack }) {
           </div>
         )}
       </section>
+      {(account.leadId || linkedTransactions.length > 0) && (
+        <section className="admin-card">
+          <div className="admin-card__heading"><div><p className="admin-kicker">CROSS-MODULE LINKS</p><h2>CRM & finance activity</h2></div><span className="admin-count">{linkedTransactions.length}</span></div>
+          {account.leadId && (
+            <p className="client-area__notes">
+              Originating CRM lead: <Link className="crm-link" to={`/admin/crm/leads/${account.leadId}`}>{account.leadId}</Link>
+              {account.convertedFromLeadAt ? ` · converted ${formatDate(account.convertedFromLeadAt)}` : ''}
+            </p>
+          )}
+          {linkedTransactions.length > 0 && (
+            <div className="admin-table-scroll">
+              <table className="admin-table">
+                <thead><tr><th>Date</th><th>Description</th><th>Type</th><th>Status</th><th>Amount</th></tr></thead>
+                <tbody>
+                  {linkedTransactions.map((tx) => (
+                    <tr key={tx.id}>
+                      <td>{formatDate(tx.date) || '—'}</td>
+                      <td><strong>{tx.description || tx.reference || 'Transaction'}</strong></td>
+                      <td>{tx.type}</td>
+                      <td>{tx.status}</td>
+                      <td>{formatMoney(tx.baseAmount, tx.currency)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      )}
       {account.notes && (
         <section className="admin-card"><div className="admin-card__heading"><div><p className="admin-kicker">CONTEXT</p><h2>Client notes</h2></div></div><p className="client-area__notes">{account.notes}</p></section>
       )}
@@ -229,6 +264,7 @@ export default function ClientAccounts({ data, selectedClientId = '' }) {
         <ClientDetail
           account={selectedAccount}
           services={data.services}
+          transactions={data.transactions || []}
           onEdit={setEditing}
           onBack={() => navigate('/admin/clients/accounts')}
         />

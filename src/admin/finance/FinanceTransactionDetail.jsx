@@ -135,6 +135,9 @@ export default function FinanceTransactionDetail({
               <div><dt>Amount</dt><dd><strong>{formatMoney(transaction.baseAmount, transaction.currency)}</strong></dd></div>
               {transaction.feeAmount != null && <div><dt>Fee</dt><dd>{formatMoney(transaction.feeAmount, transaction.currency)}</dd></div>}
               {transaction.projectId && <div><dt>Project</dt><dd className="crm-muted">{transaction.projectId}</dd></div>}
+              {transaction.clientAccountId && <div><dt>Client account</dt><dd><a className="crm-link" href={`/admin/clients/accounts/${transaction.clientAccountId}`}>Open client account</a></dd></div>}
+              {transaction.clientServiceId && <div><dt>Client service</dt><dd className="crm-muted">{transaction.clientServiceId}</dd></div>}
+              {transaction.renewalId && <div><dt>Renewal</dt><dd className="crm-muted">{transaction.renewalId}</dd></div>}
               {transaction.reversalOf && <div><dt>Reversal of</dt><dd className="crm-muted">{transaction.reversalOf}</dd></div>}
               {transaction.replacesTransactionId && <div><dt>Replaces</dt><dd className="crm-muted">{transaction.replacesTransactionId}</dd></div>}
               {transaction.correctionReason && <div><dt>Correction reason</dt><dd>{transaction.correctionReason}</dd></div>}

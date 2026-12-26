@@ -247,7 +247,7 @@ export function buildAccountPayload(values, userId) {
     createdBy: values.createdBy ?? userId ?? null,
     updatedBy: userId ?? null,
   };
-  ['contactName', 'contactEmail', 'contactPhone', 'whatsapp', 'accountOwner', 'notes'].forEach((key) => {
+  ['contactName', 'contactEmail', 'contactPhone', 'whatsapp', 'accountOwner', 'notes', 'leadId', 'convertedFromLeadAt'].forEach((key) => {
     const value = normalizeText(values[key]);
     if (value) payload[key] = value;
   });
@@ -271,7 +271,7 @@ export function buildServicePayload(values, userId, referenceDate = new Date()) 
     createdBy: values.createdBy ?? userId ?? null,
     updatedBy: userId ?? null,
   };
-  ['provider', 'domainName', 'externalReference', 'notes', 'lastRenewedAt'].forEach((key) => {
+  ['provider', 'domainName', 'externalReference', 'notes', 'lastRenewedAt', 'leadId', 'projectId', 'financeTransactionId', 'renewalId'].forEach((key) => {
     const value = normalizeText(values[key]);
     if (value) payload[key] = value;
   });

@@ -334,6 +334,7 @@ export default function ClientServices({ data }) {
                       <td><ClientBadge tone={service.renewal.tone}>{service.renewal.label}</ClientBadge></td>
                       <td className="client-area__actions">
                         {canRenew && <button className="admin-button admin-button--small" type="button" disabled={renewingId === service.id} onClick={() => renew(service)}><RefreshCw size={13} /> Renew</button>}
+                        <Link className="admin-button admin-button--small admin-button--quiet" to={`/admin/finance?prefill=1&type=Income&amount=${encodeURIComponent(service.amount || 0)}&currency=${encodeURIComponent(service.currency || '')}&description=${encodeURIComponent(service.serviceName)}&clientAccountId=${encodeURIComponent(service.clientId)}&clientServiceId=${encodeURIComponent(service.id)}`}>Payment</Link>
                         <button className="admin-button admin-button--small admin-button--quiet" type="button" onClick={() => openEdit(service.id)}><Edit3 size={13} /> Edit</button>
                       </td>
                     </tr>

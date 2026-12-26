@@ -5,6 +5,7 @@ import {
   subscribeClientCatalogue,
   subscribeClientServices,
 } from './clientAreaService.js';
+import { subscribeFinanceTransactions } from '../finance/financeService.js';
 
 const dataErrorMessage = (error, action = 'load client area data') => {
   if (error?.code === 'permission-denied' || error?.code === 'firestore/permission-denied') {
@@ -16,20 +17,20 @@ const dataErrorMessage = (error, action = 'load client area data') => {
   return `Could not ${action}. Check the Firebase configuration, connection, and Firestore rules.`;
 };
 
-/** Subscribes to the three client-area collections once for the whole module. */
+/** Subscribes to the client-area collections and linked finance transactions once. */
 export default function useClientAreaData() {
-  const [state, setState] = useState({ status: 'loading', accounts: [], services: [], catalogue: [], error: '' });
+  const [state, setState] = useState({ status: 'loading', accounts: [], services: [], catalogue: [], transactions: [], error: '' });
 
   useEffect(() => {
     if (!db) {
-      setState({ status: 'error', accounts: [], services: [], catalogue: [], error: 'Firebase is not configured.' });
+      setState({ status: 'error', accounts: [], services: [], catalogue: [], transactions: [], error: 'Firebase is not configured.' });
       return undefined;
     }
 
     let active = true;
-    const slices = { accounts: [], services: [], catalogue: [] };
-    let remaining = 3;
-    setState({ status: 'loading', accounts: [], services: [], catalogue: [], error: '' });
+    const slices = { accounts: [], services: [], catalogue: [], transactions: [] };
+    let remaining = 4;
+    setState({ status: 'loading', accounts: [], services: [], catalogue: [], transactions: [], error: '' });
 
     const onSlice = (key) => (records) => {
       if (!active) return;
@@ -40,6 +41,7 @@ export default function useClientAreaData() {
         accounts: slices.accounts,
         services: slices.services,
         catalogue: slices.catalogue,
+        transactions: slices.transactions,
         error: '',
       });
     };
@@ -52,6 +54,7 @@ export default function useClientAreaData() {
       subscribeClientAccounts(onSlice('accounts'), onError),
       subscribeClientServices(onSlice('services'), onError),
       subscribeClientCatalogue(onSlice('catalogue'), onError),
+      subscribeFinanceTransactions(onSlice('transactions'), onError, { max: 500 }),
     ];
 
     return () => {

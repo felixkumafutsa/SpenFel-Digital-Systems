@@ -385,6 +385,9 @@ export function sanitizeLead(values, userId) {
     archived: Boolean(values.archived),
     updatedBy: userId || null,
   };
+  // Preserve explicit cross-module links when present (not user-editable in the lead form).
+  if (values.convertedProjectId) sanitized.convertedProjectId = String(values.convertedProjectId);
+  if (values.convertedClientAccountId) sanitized.convertedClientAccountId = String(values.convertedClientAccountId);
   return {
     ...sanitized,
     searchTokens: buildSearchTokens(sanitized),

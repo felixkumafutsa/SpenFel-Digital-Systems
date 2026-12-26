@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   addBillingCycle,
+  buildAccountPayload,
   buildServicePayload,
   computeClientAreaMetrics,
   daysUntilExpiry,
+  emptyAccountForm,
   emptyCatalogueForm,
   emptyServiceForm,
   getRenewalState,
@@ -125,4 +127,30 @@ test('summarises renewals and monthly recurring equivalent', () => {
   ], reference);
   assert.deepEqual(mixed.monthlyRecurringByCurrency, [['USD', 10000]]);
   assert.deepEqual(mixed.oneOffTotalsByCurrency, [['MWK', 500000]]);
+});
+
+test('payload builders preserve explicit CRM, delivery and finance links', () => {
+  const account = buildAccountPayload({
+    ...emptyAccountForm(),
+    name: 'Tsogolo Lathu Foundation',
+    leadId: 'lead-1',
+    convertedFromLeadAt: '2026-12-26',
+  }, 'user-1');
+  assert.equal(account.leadId, 'lead-1');
+  assert.equal(account.convertedFromLeadAt, '2026-12-26');
+
+  const service = buildServicePayload({
+    ...emptyServiceForm('client-1'),
+    serviceName: 'example.org hosting',
+    amount: '25000',
+    expiryDate: '2027-12-25',
+    leadId: 'lead-1',
+    projectId: 'project-1',
+    financeTransactionId: 'tx-1',
+    renewalId: 'renewal-1',
+  }, 'user-1');
+  assert.equal(service.leadId, 'lead-1');
+  assert.equal(service.projectId, 'project-1');
+  assert.equal(service.financeTransactionId, 'tx-1');
+  assert.equal(service.renewalId, 'renewal-1');
 });

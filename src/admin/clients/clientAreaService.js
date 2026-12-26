@@ -4,6 +4,7 @@ import {
   doc,
   getDocs,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   updateDoc,
   writeBatch,
@@ -15,12 +16,14 @@ import {
   buildAccountPayload,
   buildCataloguePayload,
   buildServicePayload,
+  normalizeText,
   toDateInputValue,
 } from './clientAreaUtils.js';
 
 export const CLIENT_ACCOUNTS_COLLECTION = 'clientAccounts';
 export const CLIENT_SERVICES_COLLECTION = 'clientServices';
 export const CLIENT_CATALOGUE_COLLECTION = 'clientServiceCatalogue';
+export const CRM_LEADS_COLLECTION = 'crmLeads';
 
 let clientDb = appDb;
 export function setClientAreaDb(instance) { clientDb = instance; }
@@ -154,4 +157,59 @@ export async function importStarterCatalogue(userId) {
   });
   await batch.commit();
   return STARTER_CATALOGUE.length;
+}
+
+/**
+ * Idempotent Won-lead → client account conversion. Uses a deterministic account ID
+ * derived from the lead ID so retries never create duplicate client accounts, and
+ * writes the back-link on the CRM lead in the same transaction.
+ */
+export async function createClientAccountFromLead(lead, userId) {
+  if (!lead?.id) throw new Error('A CRM lead is required.');
+  const leadRef = doc(clientDb, CRM_LEADS_COLLECTION, lead.id);
+  const accountRef = doc(clientDb, CLIENT_ACCOUNTS_COLLECTION, `lead_${lead.id}`);
+
+  return runTransaction(clientDb, async (tx) => {
+    // Firestore requires every read before the first write.
+    const leadSnap = await tx.get(leadRef);
+    if (!leadSnap.exists()) throw new Error('Lead not found.');
+    const existingLink = leadSnap.data().convertedClientAccountId;
+    const linkedRef = existingLink ? doc(clientDb, CLIENT_ACCOUNTS_COLLECTION, String(existingLink)) : null;
+    const linkedSnap = linkedRef ? await tx.get(linkedRef) : null;
+    const accountSnap = await tx.get(accountRef);
+
+    if (linkedSnap?.exists()) return { id: linkedSnap.id, created: false };
+    if (accountSnap.exists()) {
+      tx.update(leadRef, {
+        convertedClientAccountId: accountRef.id,
+        updatedAt: serverTimestamp(),
+        updatedBy: userId || null,
+      });
+      return { id: accountRef.id, created: false };
+    }
+
+    tx.set(accountRef, {
+      name: normalizeText(lead.organisationName) || 'Unnamed client',
+      clientType: 'Other',
+      status: 'Onboarding',
+      contactName: normalizeText(lead.contactPerson),
+      contactEmail: normalizeText(lead.email),
+      contactPhone: normalizeText(lead.phone),
+      whatsapp: normalizeText(lead.whatsapp),
+      accountOwner: '',
+      notes: normalizeText(lead.generalNotes),
+      leadId: lead.id,
+      convertedFromLeadAt: new Date().toISOString(),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: userId || null,
+      updatedBy: userId || null,
+    });
+    tx.update(leadRef, {
+      convertedClientAccountId: accountRef.id,
+      updatedAt: serverTimestamp(),
+      updatedBy: userId || null,
+    });
+    return { id: accountRef.id, created: true };
+  });
 }
